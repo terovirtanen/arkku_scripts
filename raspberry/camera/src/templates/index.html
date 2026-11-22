@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shelly Camera Stream Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            font-weight: 600;
+        }
+
+        .header p {
+            opacity: 0.9;
+            margin-top: 5px;
+            font-size: 14px;
+        }
+
+        .content {
+            padding: 30px;
+        }
+
+        .video-section {
+            margin-bottom: 30px;
+        }
+
+        .video-container {
+            background: #000;
+            border-radius: 8px;
+            overflow: hidden;
+            aspect-ratio: 16 / 9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .video-status {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .status-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ff6b6b;
+            animation: pulse 1s infinite;
+        }
+
+        .status-indicator.connected {
+            background: #51cf66;
+            animation: none;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .control-group label {
+            font-weight: 500;
+            font-size: 14px;
+            color: #333;
+        }
+
+        .control-group input {
+            padding: 10px;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        .control-group input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button.secondary {
+            background: #e0e0e0;
+            color: #333;
+        }
+
+        button.secondary:hover {
+            background: #d0d0d0;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .zoom-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .zoom-slider {
+            flex: 1;
+            height: 6px;
+            border-radius: 3px;
+            background: #e0e0e0;
+            outline: none;
+            -webkit-appearance: none;
+            appearance: none;
+        }
+
+        .zoom-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+        }
+
+        .zoom-slider::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+            border: none;
+        }
+
+        .zoom-value {
+            min-width: 50px;
+            text-align: center;
+            font-weight: 500;
+            color: #667eea;
+        }
+
+        .settings-section {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+
+        .settings-section h3 {
+            font-size: 16px;
+            margin-bottom: 15px;
+            color: #333;
+        }
+
+        .info-box {
+            background: #e3f2fd;
+            border-left: 4px solid #667eea;
+            padding: 12px;
+            border-radius: 4px;
+            margin-top: 10px;
+            font-size: 13px;
+            color: #1565c0;
+        }
+
+        .error-box {
+            background: #ffebee;
+            border-left: 4px solid #c62828;
+            padding: 12px;
+            border-radius: 4px;
+            margin-top: 10px;
+            font-size: 13px;
+            color: #b71c1c;
+            line-height: 1.6;
+        }
+
+        .error-box strong {
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        .error-box ul {
+            margin: 5px 0 0 20px;
+            padding: 0;
+        }
+
+        .error-box li {
+            margin: 3px 0;
+        }
+
+        .success-box {
+            background: #e8f5e9;
+            border-left: 4px solid #2e7d32;
+            padding: 12px;
+            border-radius: 4px;
+            margin-top: 10px;
+            font-size: 13px;
+            color: #1b5e20;
+        }
+
+        .success-box div {
+            margin-top: 4px;
+        }
+
+        .info-box div,
+        .error-box div {
+            margin-top: 4px;
+        }
+
+        .config-info {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 6px;
+            margin-top: 10px;
+            font-family: 'Monaco', 'Courier New', monospace;
+            font-size: 12px;
+            overflow-x: auto;
+        }
+
+        .config-info div {
+            margin: 5px 0;
+            color: #666;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #667eea;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 6px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        @media (max-width: 768px) {
+            .content {
+                padding: 20px;
+            }
+
+            .header h1 {
+                font-size: 20px;
+            }
+
+            .controls {
+                grid-template-columns: 1fr;
+            }
+
+            .button-group {
+                flex-direction: column;
+            }
+
+            button {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎥 Shelly Camera Stream Viewer</h1>
+            <p>Live stream from local Shelly Camera on your network</p>
+        </div>
+
+        <div class="content">
+            <!-- Video Display Section -->
+            <div class="video-section">
+                <div class="video-container">
+                    <video id="videoPlayer" controls playsinline></video>
+                    <div class="video-status">
+                        <div class="status-indicator" id="statusIndicator"></div>
+                        <span id="statusText">Connecting...</span>
+                    </div>
+                </div>
+
+                <!-- Zoom Controls -->
+                <div class="control-group">
+                    <label>Zoom Control</label>
+                    <div class="zoom-controls">
+                        <button class="secondary" id="zoomOutBtn" title="Zoom out">🔍−</button>
+                        <input type="range" id="zoomSlider" class="zoom-slider" min="1" max="10" value="1" step="0.1">
+                        <span class="zoom-value" id="zoomValue">1.0x</span>
+                        <button class="secondary" id="zoomInBtn" title="Zoom in">🔍+</button>
+                    </div>
+                    <div class="info-box" id="zoomInfo">Zoom support will be enabled when configured</div>
+                </div>
+            </div>
+
+            <!-- Control Section -->
+            <div class="controls">
+                <div class="control-group">
+                    <label for="shellyIp">Shelly Camera IP Address</label>
+                    <input type="text" id="shellyIp" value="{{ shelly_ip }}" placeholder="192.168.100.30">
+                </div>
+
+                <div class="control-group">
+                    <label for="rtspPath">RTSP Path</label>
+                    <input type="text" id="rtspPath" value="/live/ch0/aac" placeholder="/live/ch0/aac">
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="button-group">
+                <button id="connectBtn">Connect to Camera</button>
+                <button id="disconnectBtn" class="secondary" disabled>Disconnect</button>
+                <button id="refreshBtn" class="secondary">Refresh Config</button>
+            </div>
+
+            <!-- Settings Section -->
+            <div class="settings-section">
+                <h3>⚙️ Configuration</h3>
+                <div id="configInfo" class="config-info">
+                    <div>Loading configuration...</div>
+                </div>
+                <div id="messageBox"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = '/api';
+        const VIDEO_PLAYER = document.getElementById('videoPlayer');
+        const STATUS_INDICATOR = document.getElementById('statusIndicator');
+        const STATUS_TEXT = document.getElementById('statusText');
+        const SHELLY_IP_INPUT = document.getElementById('shellyIp');
+        const RTSP_PATH_INPUT = document.getElementById('rtspPath');
+        const CONFIG_INFO = document.getElementById('configInfo');
+        const MESSAGE_BOX = document.getElementById('messageBox');
+        const ZOOM_SLIDER = document.getElementById('zoomSlider');
+        const ZOOM_VALUE = document.getElementById('zoomValue');
+        const ZOOM_INFO = document.getElementById('zoomInfo');
+
+        let currentZoom = 1.0;
+        let streamConnected = false;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            loadConfig();
+            setupEventListeners();
+            setupZoomControls();
+        });
+
+        function setupEventListeners() {
+            document.getElementById('connectBtn').addEventListener('click', connectToCamera);
+            document.getElementById('disconnectBtn').addEventListener('click', disconnectFromCamera);
+            document.getElementById('refreshBtn').addEventListener('click', loadConfig);
+        }
+
+        function setupZoomControls() {
+            ZOOM_SLIDER.addEventListener('input', (e) => {
+                currentZoom = parseFloat(e.target.value);
+                ZOOM_VALUE.textContent = currentZoom.toFixed(1) + 'x';
+                applyZoom();
+            });
+
+            document.getElementById('zoomInBtn').addEventListener('click', () => {
+                const newZoom = Math.min(parseFloat(ZOOM_SLIDER.value) + 0.5, 10);
+                ZOOM_SLIDER.value = newZoom;
+                ZOOM_SLIDER.dispatchEvent(new Event('input'));
+            });
+
+            document.getElementById('zoomOutBtn').addEventListener('click', () => {
+                const newZoom = Math.max(parseFloat(ZOOM_SLIDER.value) - 0.5, 1);
+                ZOOM_SLIDER.value = newZoom;
+                ZOOM_SLIDER.dispatchEvent(new Event('input'));
+            });
+        }
+
+        function applyZoom() {
+            if (VIDEO_PLAYER.videoWidth > 0) {
+                VIDEO_PLAYER.style.transform = `scale(${currentZoom})`;
+                VIDEO_PLAYER.style.transformOrigin = 'center';
+            }
+        }
+
+        async function loadConfig() {
+            try {
+                const response = await fetch(`${API_BASE}/config`);
+                const data = await response.json();
+                
+                SHELLY_IP_INPUT.value = data.shelly_ip;
+                CONFIG_INFO.innerHTML = `
+                    <div><strong>Shelly IP:</strong> ${data.shelly_ip}</div>
+                    <div><strong>RTSP URL:</strong> ${data.rtsp_url}</div>
+                    <div><strong>Web Server:</strong> ${data.host}:${data.web_port}</div>
+                `;
+                showMessage('Configuration loaded', 'success');
+            } catch (error) {
+                console.error('Error loading config:', error);
+                showMessage('Failed to load configuration', 'error');
+            }
+        }
+
+        async function connectToCamera() {
+            const shellyIp = SHELLY_IP_INPUT.value.trim();
+            const rtspPath = RTSP_PATH_INPUT.value.trim();
+
+            if (!shellyIp) {
+                showMessage('Please enter Shelly Camera IP address', 'error');
+                return;
+            }
+
+            try {
+                showMessage('Checking camera connectivity...', 'info');
+                
+                // First check if camera is reachable
+                const healthResponse = await fetch(`${API_BASE}/health`);
+                const healthData = await healthResponse.json();
+                
+                if (!healthData.connected) {
+                    const errorMsg = `
+                        <strong>❌ Camera is not reachable</strong>
+                        <div>${healthData.status}</div>
+                    `;
+                    showMessage(errorMsg, 'error');
+                    setStreamStatus(false);
+                    return;
+                }
+                
+                showMessage('✓ Camera is reachable. Updating configuration...', 'success');
+                
+                // Update configuration
+                const configResponse = await fetch(`${API_BASE}/config`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        shelly_ip: shellyIp,
+                        shelly_rtsp_path: rtspPath
+                    })
+                });
+
+                const configData = await configResponse.json();
+                if (configData.status !== 'success') {
+                    showMessage('Failed to update configuration', 'error');
+                    return;
+                }
+
+                showMessage('Configuration updated. Starting stream...', 'success');
+                
+                // Start stream converter on backend
+                const streamResponse = await fetch(`${API_BASE}/stream/start`, {
+                    method: 'POST'
+                });
+
+                const streamData = await streamResponse.json();
+                
+                if (streamData.status === 'camera_offline') {
+                    const errorMsg = `
+                        <strong>❌ Camera is offline or unreachable</strong>
+                        <div>${streamData.details}</div>
+                    `;
+                    showMessage(errorMsg, 'error');
+                    setStreamStatus(false);
+                    return;
+                }
+                
+                if (streamData.status === 'started' || streamData.status === 'already_running') {
+                    setStreamStatus(true);
+                    loadStreamUrl(streamData.stream_url, streamData.format);
+                    showMessage('✓ Stream started successfully!', 'success');
+                } else {
+                    const errorMsg = `
+                        <strong>Stream conversion failed</strong>
+                        <div>${streamData.error || 'Unknown error'}</div>
+                    `;
+                    showMessage(errorMsg, 'error');
+                    setStreamStatus(false);
+                }
+            } catch (error) {
+                console.error('Error connecting:', error);
+                showMessage(`Connection error: ${error.message}`, 'error');
+                setStreamStatus(false);
+            }
+        }
+
+        function loadStreamUrl(streamUrl, format) {
+            if (!streamUrl) {
+                const message = `
+                    <strong>RTSP Stream Configuration:</strong>
+                    <div style="margin-top: 10px; padding: 10px; background: #f0f0f0; border-radius: 4px;">
+                        Make sure FFmpeg is installed on the server:<br>
+                        <code>sudo apt-get install ffmpeg</code>
+                    </div>
+                `;
+                showMessage(message, 'info');
+                return;
+            }
+
+            // Load video based on format
+            if (format === 'hls') {
+                VIDEO_PLAYER.src = streamUrl;
+                VIDEO_PLAYER.type = 'application/x-mpegURL';
+                // Reload to trigger HLS player
+                VIDEO_PLAYER.load();
+                VIDEO_PLAYER.play();
+            } else if (format === 'mjpeg') {
+                VIDEO_PLAYER.src = streamUrl;
+                VIDEO_PLAYER.type = 'video/mp4';
+                VIDEO_PLAYER.load();
+                VIDEO_PLAYER.play();
+            }
+
+            showMessage(`Stream loaded (${format.toUpperCase()})`, 'success');
+        }
+
+        function disconnectFromCamera() {
+            VIDEO_PLAYER.src = '';
+            setStreamStatus(false);
+            showMessage('Disconnected from camera', 'success');
+        }
+
+        function setStreamStatus(connected) {
+            streamConnected = connected;
+            if (connected) {
+                STATUS_INDICATOR.classList.add('connected');
+                STATUS_TEXT.textContent = 'Connected';
+                document.getElementById('connectBtn').disabled = true;
+                document.getElementById('disconnectBtn').disabled = false;
+            } else {
+                STATUS_INDICATOR.classList.remove('connected');
+                STATUS_TEXT.textContent = 'Disconnected';
+                document.getElementById('connectBtn').disabled = false;
+                document.getElementById('disconnectBtn').disabled = true;
+            }
+        }
+
+        function showMessage(message, type) {
+            const className = type === 'error' ? 'error-box' : 
+                            type === 'success' ? 'success-box' : 'info-box';
+            MESSAGE_BOX.innerHTML = `<div class="${className}">${message}</div>`;
+            
+            if (type !== 'info') {
+                setTimeout(() => {
+                    MESSAGE_BOX.innerHTML = '';
+                }, 5000);
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# camera_config.json.example
+# Copy this file to camera_config.json and modify values as needed
+
+{
+  "shelly_ip": "192.168.100.30",
+  "shelly_rtsp_path": "/live/ch0/aac",
+  "web_port": 8000,
+  "web_host": "0.0.0.0",
+  "debug": false,
+  "stream_format": "hls",
+  "mjpeg_port": 8001,
+  "hls_output_dir": "./hls_stream"
+}

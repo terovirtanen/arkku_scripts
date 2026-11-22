@@ -1,0 +1,18 @@
+[Unit]
+Description=Shelly Camera Stream Viewer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/arkku_scripts/raspberry/camera
+Environment="PATH=/home/pi/arkku_scripts/raspberry/camera/venv/bin"
+Environment="SHELLY_IP=192.168.100.30"
+Environment="WEB_PORT=8000"
+ExecStart=/home/pi/arkku_scripts/raspberry/camera/venv/bin/python3 -m src.app_main
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
