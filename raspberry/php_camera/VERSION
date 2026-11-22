@@ -1,0 +1,7 @@
+# PHP Camera Stream Proxy
+# 
+# Simple PHP proxy service for Shelly Camera streams on Raspberry Pi
+# Version: 1.0.0
+# License: MIT
+
+camera-stream-proxy version 1.0.0

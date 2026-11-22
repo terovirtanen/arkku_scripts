@@ -1,0 +1,299 @@
+RASPBERRY PI CAMERA STREAMING ARCHITECTURE
+============================================
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                        SHELLY CAMERA                                    │
+│                   IP: 192.168.100.30                                    │
+│            RTSP Stream: rtsp://192.168.100.30:554/live/ch0/aac          │
+└─────────────────────────────────────────────────────────────────────────┘
+                                  │
+                                  │ RTSP
+                                  │ (Real Time Streaming Protocol)
+                                  ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                                                                           │
+│           PYTHON CAMERA APPLICATION (camera/)                           │
+│           ========================================                       │
+│                                                                           │
+│  Responsibilities:                                                       │
+│    • Read RTSP stream from Shelly camera                                 │
+│    • Convert to MJPEG (Motion JPEG) or HLS format                       │
+│    • Serve streams over HTTP                                            │
+│    • Run targeting system (AI-based object detection)                   │
+│                                                                           │
+│  Components:                                                             │
+│    ✓ src/app_main.py          - Main application                        │
+│    ✓ src/config.py            - Configuration management                │
+│    ✓ src/stream/              - Stream conversion (RTSP → MJPEG/HLS)    │
+│    ✓ src/targeting/           - AI targeting system                     │
+│    ✓ FFmpeg integration       - Video processing                        │
+│                                                                           │
+│  Services:                                                               │
+│    • Port 8000: Main camera stream (MJPEG)                              │
+│    • Port 8100: Targeting system (MJPEG with overlays)                  │
+│    • Systemd: shelly-camera service                                     │
+│                                                                           │
+│  Configuration:                                                          │
+│    ✓ .env file                - Environment variables                   │
+│    ✓ camera_config.json       - JSON configuration                      │
+│    ✓ Hardcoded defaults       - If no config exists                     │
+│                                                                           │
+└─────────────────────────────────────────────────────────────────────────┘
+                 ▲ HTTP                          ▲ HTTP
+         Port 8000: MJPEG                  Port 8100: MJPEG
+                 │                              │
+                 │                              │
+        ┌────────┴──────────┐          ┌────────┴──────────┐
+        │                   │          │                   │
+        ▼                   ▼          ▼                   ▼
+      ┌────────────────────────────────────────────────────────────┐
+      │                                                             │
+      │      PHP CAMERA STREAM PROXY (php_camera/)                 │
+      │      ============================================            │
+      │                                                             │
+      │  Responsibilities:                                          │
+      │    • Route HTTP requests to Python app                     │
+      │    • Provide clean URLs (/camera, /camera/airtarget)       │
+      │    • Handle streaming content properly                     │
+      │    • Act as reverse proxy or PHP proxy                     │
+      │                                                             │
+      │  Two setup options:                                        │
+      │    Option A: PHP Proxy (apache_setup.sh)                  │
+      │      • PHP script forwards requests                        │
+      │      • Flexible, easy to extend                            │
+      │      • Slightly slower                                     │
+      │                                                             │
+      │    Option B: Apache Reverse Proxy (apache_setup_advanced.sh)
+      │      • Apache mod_proxy handles forwarding                 │
+      │      • Very fast, optimized for streaming                  │
+      │      • Recommended for production                          │
+      │                                                             │
+      │  Routes:                                                    │
+      │    /camera                 → 127.0.0.1:8000               │
+      │    /camera/airtarget       → 127.0.0.1:8100               │
+      │                                                             │
+      │  Technology Stack:                                          │
+      │    ✓ Apache 2.4+ (mod_rewrite, mod_proxy)                 │
+      │    ✓ PHP 7.4+ (optional, for PHP proxy)                   │
+      │    ✓ mod_headers, mod_deflate (optional)                  │
+      │                                                             │
+      └─────────────────────────────────────────────────────────────┘
+                            │ HTTP (Port 80/443)
+                            │
+           ┌────────────────┼────────────────┐
+           │                │                │
+           ▼                ▼                ▼
+      ┌────────────┐  ┌───────────┐  ┌──────────────┐
+      │  Desktop   │  │ Smartphone│  │ Smart Display│
+      │  Browser   │  │ Browser   │  │ / IoT        │
+      │            │  │           │  │              │
+      │ localhost/ │  │192.168.1. │  │raspberry.    │
+      │camera      │  │100/camera │  │local/camera  │
+      └────────────┘  └───────────┘  └──────────────┘
+
+
+STREAM DATA FLOW
+================
+
+Stream Type: MJPEG (Motion JPEG)
+─────────────────────────────────
+
+Shelly Camera
+    ↓ (RTSP)
+Python App (8000)
+    ├─ Receives: "rtsp://192.168.100.30:554/live/ch0/aac"
+    ├─ Process: FFmpeg converts to MJPEG
+    └─ Outputs: MJPEG over HTTP
+        ↓ (HTTP: image/jpeg)
+PHP Proxy (/camera)
+    ├─ Receives: Chunked MJPEG stream
+    ├─ Process: Forwards chunks to client
+    └─ Outputs: Same MJPEG over HTTP
+        ↓ (HTTP: image/jpeg)
+Client Browser
+    └─ Displays: MJPEG as continuous video
+
+
+TARGETING SYSTEM DATA FLOW
+==========================
+
+Main Stream (MJPEG)
+    ↓
+Python App (8100) - Targeting Module
+    ├─ Runs: AI detection (object recognition)
+    ├─ Marks: Targets on video frames
+    └─ Outputs: Annotated MJPEG
+        ↓
+PHP Proxy (/camera/airtarget)
+    └─ Client Browser displays annotated stream
+
+
+CONFIGURATION HIERARCHY
+=======================
+
+Environment (.env)
+    ↓ (overrides defaults)
+camera_config.json
+    ↓ (overrides defaults)
+Hardcoded Defaults
+    ↓
+Running Configuration
+
+
+URL ROUTING EXAMPLES
+====================
+
+Request: GET http://localhost/camera
+  → Apache matches "/camera"
+  → Routes to 127.0.0.1:8000
+  → Python app sends MJPEG
+  → Response: image/jpeg (MJPEG stream)
+
+Request: GET http://localhost/camera/airtarget
+  → Apache matches "/camera/airtarget"
+  → Routes to 127.0.0.1:8100
+  → Python targeting module sends MJPEG with overlays
+  → Response: image/jpeg (MJPEG stream with annotations)
+
+Request: GET http://raspberry.local/camera?format=json
+  → Resolves via mDNS to 192.168.1.100
+  → Same routing as above
+  → Query parameters forwarded to backend
+
+
+DEPLOYMENT LOCATIONS
+====================
+
+On Raspberry Pi:
+  /home/pi/arkku_scripts/raspberry/
+    ├── camera/              (Python Flask app)
+    └── php_camera/          (PHP HTTP proxy)
+
+Accessible via:
+  • Local: http://localhost/camera
+  • SSH Host: http://192.168.1.100/camera
+  • mDNS: http://raspberry.local/camera
+  • Remote VPN: http://raspberry.vpn.local/camera
+
+
+SYSTEMD SERVICES
+================
+
+Service 1: shelly-camera (Camera Application)
+  File: /etc/systemd/system/shelly-camera.service
+  Runs: Python Flask app
+  Ports: 8000, 8100
+  Status: sudo systemctl status shelly-camera
+  Logs: journalctl -u shelly-camera -f
+
+Service 2: apache2 (Web Server)
+  Built-in systemd service
+  Runs: Apache 2.4
+  Port: 80 (443 with HTTPS)
+  Status: sudo systemctl status apache2
+  Logs: /var/log/apache2/*.log
+
+
+PERFORMANCE OPTIMIZATION
+========================
+
+MJPEG Streaming (Recommended):
+  ✓ No transcoding needed if camera outputs MJPEG
+  ✓ Direct binary forwarding
+  ✓ Lower CPU usage
+  ✓ Minimal latency
+  ✗ Higher bandwidth (~500KB/s for 1080p)
+
+HLS Streaming (Alternative):
+  ✓ Adaptive bitrate
+  ✓ Lower bandwidth
+  ✓ Browser-native playback
+  ✗ Higher CPU usage
+  ✗ Higher latency (~30 seconds)
+
+Recommended Setup:
+  • Use MJPEG for local network
+  • Use HLS for remote/low-bandwidth access
+  • Both can run simultaneously
+
+
+SECURITY CONSIDERATIONS
+=======================
+
+✓ HTTPS/SSL with Let's Encrypt
+✓ Basic Auth (username/password)
+✓ Firewall rules (limit to LAN)
+✓ Strong .htaccess protections
+✓ Regular Raspberry Pi OS updates
+
+
+TROUBLESHOOTING CHECKLIST
+=========================
+
+Port 8000 not responding:
+  → Check camera app: sudo systemctl status shelly-camera
+  → Restart: sudo systemctl restart shelly-camera
+  → Logs: journalctl -u shelly-camera -f
+
+/camera returns 404:
+  → Check Apache: sudo systemctl status apache2
+  → Check .htaccess: cat php_camera/.htaccess
+  → Reload: sudo systemctl reload apache2
+
+/camera returns 503:
+  → Ports 8000/8100 not responding
+  → Check firewall: sudo ufw status
+  → Check SSH: netstat -tlnp
+
+Camera image frozen:
+  → Shelly camera connection: ping 192.168.100.30
+  → Python app CPU: top (high CPU = bottleneck)
+  → Raspberry Pi temp: vcgencmd measure_temp
+
+
+FUTURE IMPROVEMENTS
+===================
+
+✓ HLS format support
+✓ Recording capabilities
+✓ Multi-camera support
+✓ Cloud streaming
+✓ Mobile app integration
+✓ Database logging
+✓ Performance metrics dashboard
+✓ Advanced AI targeting
+
+
+VERSION INFORMATION
+===================
+
+Camera App: See camera/VERSION
+PHP Proxy: php_camera/VERSION
+Architecture: This file
+Created: 2024-11
+Maintainer: arkku_scripts
+
+
+QUICK REFERENCE
+===============
+
+Start everything:
+  sudo systemctl start shelly-camera
+  sudo systemctl start apache2
+
+Watch logs:
+  journalctl -u shelly-camera -f &
+  tail -f /var/log/apache2/camera-stream-error.log &
+
+Test connectivity:
+  curl http://localhost/camera -v
+  http://localhost/camera  # in browser
+
+SSH to Raspberry:
+  ssh pi@raspberry.local
+
+Configuration files:
+  camera/.env (Python app)
+  camera/camera_config.json (Python app)
+  php_camera/.env (PHP proxy)
+  /etc/apache2/sites-enabled/*.conf (Apache)

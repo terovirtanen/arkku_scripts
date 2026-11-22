@@ -1,0 +1,16 @@
+{
+    "name": "arkku/php-camera-streamer",
+    "description": "PHP Camera Stream Proxy for Shelly Camera on Raspberry Pi",
+    "require": {
+        "php": ">=7.4",
+        "vlucas/phpdotenv": "^5.4"
+    },
+    "require-dev": {
+        "composer/installers": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Camera\\": "src/"
+        }
+    }
+}
