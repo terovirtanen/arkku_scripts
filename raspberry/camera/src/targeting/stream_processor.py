@@ -11,7 +11,7 @@ import logging
 from typing import Optional, Tuple
 import numpy as np
 from os import getenv
-from targeting import TargetDetector, HitTracker, draw_target_and_hits
+from . import TargetDetector, HitTracker, draw_target_and_hits
 
 logger = logging.getLogger(__name__)
 

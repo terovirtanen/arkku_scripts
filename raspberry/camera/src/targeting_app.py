@@ -11,7 +11,7 @@ from flask import Flask, render_template_string, Response, jsonify
 from pathlib import Path
 import threading
 
-from targeting.stream_processor import TargetingStreamProcessor, mjpeg_generator
+from .targeting.stream_processor import TargetingStreamProcessor, mjpeg_generator
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

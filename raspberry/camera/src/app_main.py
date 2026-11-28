@@ -11,9 +11,9 @@ from pathlib import Path
 from flask import Flask, render_template, request, jsonify, send_from_directory
 from flask_cors import CORS
 
-from config import ConfigManager
-from stream.stream_converter import RTSPStreamConverter, MJPEGStreamConverter
-from health_check import check_camera_connectivity
+from .config import ConfigManager
+from .stream.stream_converter import RTSPStreamConverter, MJPEGStreamConverter
+from .health_check import check_camera_connectivity
 
 # Setup logging
 logging.basicConfig(

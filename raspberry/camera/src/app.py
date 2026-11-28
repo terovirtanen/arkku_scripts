@@ -8,7 +8,7 @@ import os
 import logging
 from flask import Flask, render_template, request, jsonify
 from pathlib import Path
-from health_check import check_camera_connectivity, check_rtsp_url
+from .health_check import check_camera_connectivity, check_rtsp_url
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
