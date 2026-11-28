@@ -83,7 +83,7 @@ nano .env
 Esimerkki `.env` sisällöstä:
 ```
 SHELLY_IP=192.168.100.30
-SHELLY_RTSP_PATH=/live/ch0/aac
+SHELLY_RTSP_PATH=/stream/0
 WEB_PORT=8000
 WEB_HOST=0.0.0.0
 STREAM_FORMAT=hls
@@ -99,7 +99,7 @@ Ohjelma lataa .env-tiedostosta automaattisesti käynnistyksen yhteydessä.
 cat > camera_config.json << EOF
 {
   "shelly_ip": "192.168.100.30",
-  "shelly_rtsp_path": "/live/ch0/aac",
+  "shelly_rtsp_path": "/stream/0",
   "web_port": 8000,
   "web_host": "0.0.0.0"
 }
@@ -157,7 +157,7 @@ python3 -m src.app_main
 ping 192.168.100.30
 
 # Testaa RTSP
-ffprobe rtsp://192.168.100.30:554/live/ch0/aac
+ffprobe rtsp://192.168.100.30:554/stream/0
 ```
 
 ### FFmpeg puuttuu

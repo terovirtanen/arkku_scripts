@@ -19,7 +19,7 @@ class ConfigManager:
     
     DEFAULT_CONFIG = {
         'shelly_ip': '192.168.100.30',
-        'shelly_rtsp_path': '/live/ch0/aac',
+        'shelly_rtsp_path': '/stream/0',
         'web_port': 8000,
         'web_host': '0.0.0.0',
         'debug': False,

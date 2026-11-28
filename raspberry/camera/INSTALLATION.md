@@ -57,7 +57,7 @@ Päivitä arvot:
 ```json
 {
   "shelly_ip": "192.168.100.30",        # Cameran IP-osoite
-  "shelly_rtsp_path": "/live/ch0/aac",  # RTSP-polku
+  "shelly_rtsp_path": "/stream/0",  # RTSP-polku
   "web_port": 8000,                     # Web-portti
   "web_host": "0.0.0.0",                # Kuuntele kaikille
   "stream_format": "hls",               # hls tai mjpeg
@@ -180,7 +180,7 @@ ffmpeg -version
 ping 192.168.100.30
 
 # Testaa RTSP
-ffprobe rtsp://192.168.100.30:554/live/ch0/aac -v quiet
+ffprobe rtsp://192.168.100.30:554/stream/0 -v quiet
 ```
 
 Ratkaisut:

@@ -173,7 +173,7 @@ python3 -m src.targeting_app
 ```bash
 # Perusmääritykset
 SHELLY_IP=192.168.100.30
-SHELLY_RTSP_URL=rtsp://192.168.100.30:554/live/ch0/aac
+SHELLY_RTSP_URL=rtsp://192.168.100.30:554/stream/0
 WEB_PORT=8000
 ```
 

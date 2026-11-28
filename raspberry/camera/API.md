@@ -16,7 +16,7 @@ Hae nykyinen konfiguraatio
 ```json
 {
   "shelly_ip": "192.168.100.30",
-  "rtsp_url": "rtsp://192.168.100.30:554/live/ch0/aac",
+  "rtsp_url": "rtsp://192.168.100.30:554/stream/0",
   "web_port": 8000,
   "web_host": "0.0.0.0",
   "stream_format": "hls",
@@ -33,7 +33,7 @@ Päivitä konfiguraatiota
 ```json
 {
   "shelly_ip": "192.168.100.30",
-  "shelly_rtsp_path": "/live/ch0/aac"
+  "shelly_rtsp_path": "/stream/0"
 }
 ```
 
@@ -43,8 +43,8 @@ Päivitä konfiguraatiota
   "status": "success",
   "config": {
     "shelly_ip": "192.168.100.30",
-    "rtsp_url": "rtsp://192.168.100.30:554/live/ch0/aac",
-    "rtsp_path": "/live/ch0/aac"
+    "rtsp_url": "rtsp://192.168.100.30:554/stream/0",
+    "rtsp_path": "/stream/0"
   }
 }
 ```
@@ -77,7 +77,7 @@ Käynnistä RTSP-virran muuntaminen (nyt tarkistaa kameran yhteyden ensin)
 {
   "status": "camera_offline",
   "details": "Camera 192.168.100.30 is not responding to ping...",
-  "rtsp_url": "rtsp://192.168.100.30:554/live/ch0/aac"
+  "rtsp_url": "rtsp://192.168.100.30:554/stream/0"
 }
 ```
 
@@ -217,7 +217,7 @@ curl http://localhost:8000/api/stream/status
 | Muuttuja | Oletus | Selitys |
 |----------|--------|---------|
 | `SHELLY_IP` | 192.168.100.30 | Shelly Cameran IP-osoite |
-| `SHELLY_RTSP_PATH` | /live/ch0/aac | RTSP-polku |
+| `SHELLY_RTSP_PATH` | /stream/0 | RTSP-polku |
 | `WEB_PORT` | 8000 | Web-palvelimen portti |
 | `WEB_HOST` | 0.0.0.0 | Web-palvelimen isäntä |
 | `STREAM_FORMAT` | hls | Virran muoto (hls tai mjpeg) |
@@ -249,7 +249,7 @@ curl -X POST http://localhost:8000/api/stream/start
 Tarkista Cameran IP-osoite ja testa yhteys:
 ```bash
 ping 192.168.100.30
-ffprobe rtsp://192.168.100.30:554/live/ch0/aac
+ffprobe rtsp://192.168.100.30:554/stream/0
 ```
 
 ---

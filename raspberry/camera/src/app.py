@@ -20,7 +20,7 @@ app.config['JSON_SORT_KEYS'] = False
 class Config:
     def __init__(self):
         self.shelly_ip = os.environ.get('SHELLY_IP', '192.168.100.30')
-        self.shelly_rtsp_path = os.environ.get('SHELLY_RTSP_PATH', '/live/ch0/aac')
+        self.shelly_rtsp_path = os.environ.get('SHELLY_RTSP_PATH', '/stream/0')
         self.web_port = int(os.environ.get('WEB_PORT', 8000))
         self.host = os.environ.get('HOST', '0.0.0.0')
         self.debug = os.environ.get('DEBUG', 'False').lower() == 'true'

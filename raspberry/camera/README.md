@@ -121,7 +121,7 @@ Voit asettaa nämä ympäristömuuttujat:
 ```bash
 # Pääpalvelin (portti 8000)
 export SHELLY_IP=192.168.100.30        # Shelly Cameran IP-osoite
-export SHELLY_RTSP_PATH=/live/ch0/aac  # RTSP-polku (oletus)
+export SHELLY_RTSP_PATH=/stream/0  # RTSP-polku (oletus)
 export WEB_PORT=8000                   # Web-palvelimen portti
 export WEB_HOST=0.0.0.0                # Web-palvelimen osoite
 export STREAM_FORMAT=hls               # hls tai mjpeg
@@ -148,7 +148,7 @@ Ohjelma voi tallentaa konfiguraation JSON-tiedostoon:
 cat > camera_config.json << EOF
 {
   "shelly_ip": "192.168.100.30",
-  "shelly_rtsp_path": "/live/ch0/aac",
+  "shelly_rtsp_path": "/stream/0",
   "web_port": 8000,
   "web_host": "0.0.0.0",
   "stream_format": "hls",
@@ -212,7 +212,7 @@ Camera 192.168.100.30 is not responding to ping. Possible causes:
 3. Jos ping ei toimi, tarkista verkkoasetukset
 4. Testaa RTSP-yhteys:
    ```bash
-   ffprobe rtsp://192.168.100.30:554/live/ch0/aac
+   ffprobe rtsp://192.168.100.30:554/stream/0
    ```
 
 ### ❌ Virran muuntaminen epäonnistui
@@ -228,7 +228,7 @@ FFmpeg error or timeout
 - Tarkista, että FFmpeg on asennettu
 - Testaa RTSP-URL suoraan:
   ```bash
-  ffmpeg -rtsp_transport tcp -i rtsp://192.168.100.30:554/live/ch0/aac -c:v copy -c:a aac -t 10 test.mp4
+  ffmpeg -rtsp_transport tcp -i rtsp://192.168.100.30:554/stream/0 -c:v copy -c:a aac -t 10 test.mp4
   ```
 
 ### FFmpeg ei löydy

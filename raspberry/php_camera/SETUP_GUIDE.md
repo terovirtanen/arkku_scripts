@@ -5,7 +5,7 @@
 ```
 ┌─────────────────────────────────────────────────────────┐
 │          Shelly Camera IP: 192.168.100.30               │
-│          RTSP: rtsp://192.168.100.30:554/live/ch0/aac   │
+│          RTSP: rtsp://192.168.100.30:554/stream/0   │
 └──────────────────────────┬────────────────────────────────┘
                            │ RTSP
                            ▼
@@ -136,7 +136,7 @@ curl http://localhost/camera
 
 ```bash
 # 1. Testaa RTSP-yhteys kameraan
-ffprobe rtsp://192.168.100.30:554/live/ch0/aac
+ffprobe rtsp://192.168.100.30:554/stream/0
 
 # 2. Testaa Python-sovellus (port 8000)
 curl -v http://127.0.0.1:8000/ | head -c 500 > /tmp/test.mjpeg
@@ -325,7 +325,7 @@ lsof -i :80
 # Testaus
 curl http://localhost/camera -v
 curl http://127.0.0.1:8000 -v
-ffprobe rtsp://192.168.100.30:554/live/ch0/aac
+ffprobe rtsp://192.168.100.30:554/stream/0
 ```
 
 ## ✅ Tarkistuslista
