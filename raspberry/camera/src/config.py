@@ -101,7 +101,7 @@ class ConfigManager:
         """Get full RTSP URL"""
         ip = self.config['shelly_ip']
         path = self.config['shelly_rtsp_path']
-        return f'rtsp://{ip}:554{path}'
+        return f'rtsp://{ip}{path}'
     
     def to_dict(self) -> dict:
         """Get configuration as dictionary"""
