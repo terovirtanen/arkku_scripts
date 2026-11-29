@@ -26,7 +26,7 @@ class Config:
         self.debug = os.environ.get('DEBUG', 'False').lower() == 'true'
 
     def get_rtsp_url(self):
-        return f'rtsp://{self.shelly_ip}:554{self.shelly_rtsp_path}'
+        return f'rtsp://{self.shelly_ip}{self.shelly_rtsp_path}'
 
     def __repr__(self):
         return (f"Config(shelly_ip={self.shelly_ip}, "

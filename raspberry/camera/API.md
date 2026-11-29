@@ -16,7 +16,7 @@ Hae nykyinen konfiguraatio
 ```json
 {
   "shelly_ip": "192.168.100.30",
-  "rtsp_url": "rtsp://192.168.100.30:554/stream/0",
+  "rtsp_url": "rtsp://192.168.100.30/stream/0",
   "web_port": 8000,
   "web_host": "0.0.0.0",
   "stream_format": "hls",
@@ -43,7 +43,7 @@ Päivitä konfiguraatiota
   "status": "success",
   "config": {
     "shelly_ip": "192.168.100.30",
-    "rtsp_url": "rtsp://192.168.100.30:554/stream/0",
+    "rtsp_url": "rtsp://192.168.100.30/stream/0",
     "rtsp_path": "/stream/0"
   }
 }
@@ -77,7 +77,7 @@ Käynnistä RTSP-virran muuntaminen (nyt tarkistaa kameran yhteyden ensin)
 {
   "status": "camera_offline",
   "details": "Camera 192.168.100.30 is not responding to ping...",
-  "rtsp_url": "rtsp://192.168.100.30:554/stream/0"
+  "rtsp_url": "rtsp://192.168.100.30/stream/0"
 }
 ```
 
@@ -249,7 +249,7 @@ curl -X POST http://localhost:8000/api/stream/start
 Tarkista Cameran IP-osoite ja testa yhteys:
 ```bash
 ping 192.168.100.30
-ffprobe rtsp://192.168.100.30:554/stream/0
+ffprobe rtsp://192.168.100.30/stream/0
 ```
 
 ---

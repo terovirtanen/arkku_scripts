@@ -22,7 +22,7 @@ app.config['JSON_SORT_KEYS'] = False
 # Configuration
 class TargetingConfig:
     def __init__(self):
-        self.rtsp_url = os.environ.get('SHELLY_RTSP_URL', 'rtsp://192.168.100.30:554/stream/0')
+        self.rtsp_url = os.environ.get('SHELLY_RTSP_URL', 'rtsp://192.168.100.30/stream/0')
         self.web_port = int(os.environ.get('TARGETING_PORT', 8100))
         self.host = os.environ.get('HOST', '0.0.0.0')
         self.hit_highlight_duration = float(os.environ.get('HIT_HIGHLIGHT_DURATION', 7.0))

@@ -157,7 +157,7 @@ python3 -m src.app_main
 ping 192.168.100.30
 
 # Testaa RTSP
-ffprobe rtsp://192.168.100.30:554/stream/0
+ffprobe rtsp://192.168.100.30/stream/0
 ```
 
 ### FFmpeg puuttuu

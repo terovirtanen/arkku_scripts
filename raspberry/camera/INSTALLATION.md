@@ -180,7 +180,7 @@ ffmpeg -version
 ping 192.168.100.30
 
 # Testaa RTSP
-ffprobe rtsp://192.168.100.30:554/stream/0 -v quiet
+ffprobe rtsp://192.168.100.30/stream/0 -v quiet
 ```
 
 Ratkaisut:

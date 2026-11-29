@@ -73,7 +73,7 @@ Nyt palauttaa HTTP 503 kun kamera offline:
 {
   "status": "camera_offline",
   "details": "Camera 192.168.100.30 is not responding to ping...",
-  "rtsp_url": "rtsp://192.168.100.30:554/stream/0"
+  "rtsp_url": "rtsp://192.168.100.30/stream/0"
 }
 ```
 

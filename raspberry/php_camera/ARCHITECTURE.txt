@@ -4,7 +4,7 @@ RASPBERRY PI CAMERA STREAMING ARCHITECTURE
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                        SHELLY CAMERA                                    │
 │                   IP: 192.168.100.30                                    │
-│            RTSP Stream: rtsp://192.168.100.30:554/stream/0          │
+│            RTSP Stream: rtsp://192.168.100.30/stream/0          │
 └─────────────────────────────────────────────────────────────────────────┘
                                   │
                                   │ RTSP
@@ -101,7 +101,7 @@ Stream Type: MJPEG (Motion JPEG)
 Shelly Camera
     ↓ (RTSP)
 Python App (8000)
-    ├─ Receives: "rtsp://192.168.100.30:554/stream/0"
+    ├─ Receives: "rtsp://192.168.100.30/stream/0"
     ├─ Process: FFmpeg converts to MJPEG
     └─ Outputs: MJPEG over HTTP
         ↓ (HTTP: image/jpeg)

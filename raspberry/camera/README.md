@@ -212,7 +212,7 @@ Camera 192.168.100.30 is not responding to ping. Possible causes:
 3. Jos ping ei toimi, tarkista verkkoasetukset
 4. Testaa RTSP-yhteys:
    ```bash
-   ffprobe rtsp://192.168.100.30:554/stream/0
+   ffprobe rtsp://192.168.100.30/stream/0
    ```
 
 ### ❌ Virran muuntaminen epäonnistui
@@ -228,7 +228,7 @@ FFmpeg error or timeout
 - Tarkista, että FFmpeg on asennettu
 - Testaa RTSP-URL suoraan:
   ```bash
-  ffmpeg -rtsp_transport tcp -i rtsp://192.168.100.30:554/stream/0 -c:v copy -c:a aac -t 10 test.mp4
+  ffmpeg -rtsp_transport tcp -i rtsp://192.168.100.30/stream/0 -c:v copy -c:a aac -t 10 test.mp4
   ```
 
 ### FFmpeg ei löydy

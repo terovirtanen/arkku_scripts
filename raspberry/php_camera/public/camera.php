@@ -46,8 +46,26 @@ function forwardStreamRequest($backendUrl) {
     global $config;
     
     $method = $_SERVER['REQUEST_METHOD'];
+    
+    // Extract the path (remove /camera or /camera/airtarget prefix)
+    $requestPath = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+    $basePath = '/camera';
+    
+    // Remove the base path to get the backend path
+    if (strpos($requestPath, $basePath . '/airtarget') === 0) {
+        $backendPath = substr($requestPath, strlen($basePath . '/airtarget'));
+        if (empty($backendPath)) {
+            $backendPath = '/';
+        }
+    } else {
+        $backendPath = substr($requestPath, strlen($basePath));
+        if (empty($backendPath)) {
+            $backendPath = '/';
+        }
+    }
+    
     $query = $_SERVER['QUERY_STRING'] ? '?' . $_SERVER['QUERY_STRING'] : '';
-    $url = $backendUrl . $query;
+    $url = $backendUrl . $backendPath . $query;
 
     // Build HTTP context options
     $contextOptions = [
@@ -77,7 +95,7 @@ function forwardStreamRequest($backendUrl) {
     $handle = @fopen($url, 'r', false, $context);
     
     if ($handle === false) {
-        throw new Exception("Failed to connect to backend service at {$backendUrl}");
+        throw new Exception("Failed to connect to backend service at {$url}");
     }
 
     // Get response headers from stream metadata

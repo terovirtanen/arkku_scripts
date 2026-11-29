@@ -43,7 +43,7 @@ def check_rtsp_url(rtsp_url: str, timeout: int = 5) -> Tuple[bool, str]:
     Check if RTSP URL is accessible using ffprobe
     
     Args:
-        rtsp_url: RTSP URL to check (e.g., rtsp://192.168.1.100:554/live/ch0)
+        rtsp_url: RTSP URL to check (e.g., rtsp://192.168.1.100/live/ch0)
         timeout: ffprobe timeout in seconds
         
     Returns:

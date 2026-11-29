@@ -43,7 +43,7 @@ Voit asettaa nämä muuttujat `.env` tai `.targeting.env` tiedostoissa:
 
 ```bash
 # Pääkamera RTSP-URL
-SHELLY_RTSP_URL=rtsp://192.168.100.30:554/stream/0
+SHELLY_RTSP_URL=rtsp://192.168.100.30/stream/0
 
 # Targeting-palvelimen portti (oletusarvo: 8100)
 TARGETING_PORT=8100
@@ -168,7 +168,7 @@ Palvelimen tila
 ```json
 {
   "running": true,
-  "rtsp_url": "rtsp://192.168.100.30:554/stream/0",
+  "rtsp_url": "rtsp://192.168.100.30/stream/0",
   "port": 8100
 }
 ```
@@ -195,7 +195,7 @@ pip install -r requirements.txt
 
 # Tarkista, että RTSP-URL on oikea
 ping 192.168.100.30
-ffprobe rtsp://192.168.100.30:554/stream/0
+ffprobe rtsp://192.168.100.30/stream/0
 ```
 
 ### Taulu ei tunnistu
