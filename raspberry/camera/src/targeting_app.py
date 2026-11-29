@@ -123,7 +123,7 @@ def index():
             }
 
             .content {
-                padding: 30px;
+                padding: 10px;
             }
 
             .stream-container {
