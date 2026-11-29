@@ -25,3 +25,21 @@ if [ -f ".env.example" ] && [ ! -f "$DEST/.env" ]; then
 	sudo cp "$DEST/.env.example" "$DEST/.env"
 	echo "✓ .env file created at $DEST/.env"
 fi
+
+# Enable Apache modules and AllowOverride for /var/www/html/camera (.htaccess routing for /camera/airtarget)
+if command -v a2enmod >/dev/null 2>&1; then
+	sudo a2enmod rewrite headers || true
+fi
+
+if [ -d "/etc/apache2/conf-available" ]; then
+	sudo tee /etc/apache2/conf-available/php-camera.conf >/dev/null <<'EOF'
+<Directory /var/www/html/camera>
+    Options FollowSymLinks
+    AllowOverride All
+    Require all granted
+</Directory>
+EOF
+	sudo a2enconf php-camera || true
+	sudo apache2ctl configtest
+	sudo systemctl reload apache2
+fi

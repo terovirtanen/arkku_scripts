@@ -9,11 +9,16 @@ class StreamConfig {
     private $debug;
 
     public function __construct() {
-        $this->streamPort = getenv('STREAM_PORT') ?: '8000';
-        $this->targetingPort = getenv('TARGETING_PORT') ?: '8100';
-        $this->localhost = getenv('LOCALHOST') ?: '127.0.0.1';
-        $this->streamFormat = getenv('STREAM_FORMAT') ?: 'mjpeg';
-        $this->debug = getenv('DEBUG') === 'true';
+        $this->streamPort = $this->env('STREAM_PORT', '8000');
+        $this->targetingPort = $this->env('TARGETING_PORT', '8100');
+        $this->localhost = $this->env('LOCALHOST', '127.0.0.1');
+        $this->streamFormat = $this->env('STREAM_FORMAT', 'mjpeg');
+        $this->debug = $this->env('DEBUG', 'false') === 'true';
+    }
+
+    private function env($key, $default) {
+        $val = $_ENV[$key] ?? $_SERVER[$key] ?? getenv($key);
+        return ($val !== false && $val !== null && $val !== '') ? $val : $default;
     }
 
     public function getStreamUrl() {
