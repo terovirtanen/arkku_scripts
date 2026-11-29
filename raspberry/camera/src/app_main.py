@@ -127,25 +127,36 @@ def start_stream():
         
         stream_converter.start()
         
-        # Wait briefly for playlist or first frame to become ready
-        deadline = time.monotonic() + 8.0
+        # Wait for playlist or first frame to become ready
+        ready = False
+        deadline = time.monotonic() + 15.0
         while time.monotonic() < deadline and stream_converter.is_running():
             if stream_format == 'hls' and stream_converter.output_path.exists():
+                ready = True
                 break
             if stream_format == 'mjpeg' and stream_converter.current_frame is not None:
+                ready = True
                 break
             time.sleep(0.25)
         
-        if stream_converter.is_running():
+        if stream_converter.is_running() and ready:
             return jsonify({
                 'status': 'started',
                 'stream_url': get_stream_url(),
                 'format': stream_format
             })
         else:
+            err = stream_converter.last_error
+            if not err and hasattr(stream_converter, 'recent_logs') and stream_converter.recent_logs:
+                err = '\n'.join(stream_converter.recent_logs)
+            if not err:
+                err = f"Timed out waiting for {stream_format.upper()} output ({get_hls_dir()})"
+            logger.error(f"Stream startup failed: {err}")
+            stream_converter.stop()
+            stream_converter = None
             return jsonify({
                 'status': 'failed',
-                'error': stream_converter.last_error or 'Stream converter failed to start'
+                'error': err
             }), 500
     
     except Exception as e:

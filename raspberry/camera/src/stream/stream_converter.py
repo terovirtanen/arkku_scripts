@@ -8,6 +8,7 @@ import threading
 import subprocess
 import os
 import logging
+from collections import deque
 from pathlib import Path
 from time import sleep
 
@@ -28,6 +29,7 @@ class RTSPStreamConverter:
         self.running = False
         self.thread = None
         self.last_error = None
+        self.recent_logs = deque(maxlen=20)
         
         # Create output directory
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -40,6 +42,7 @@ class RTSPStreamConverter:
 
         # Clean up stale playlist/segments before starting
         self.last_error = None
+        self.recent_logs.clear()
         for pattern in (self.playlist_file, '*.ts'):
             for old_file in self.output_dir.glob(pattern):
                 try:
@@ -72,11 +75,16 @@ class RTSPStreamConverter:
         """Run FFmpeg process"""
         cmd = [
             'ffmpeg',
+            '-hide_banner',
+            '-loglevel', 'warning',
+            '-fflags', '+nobuffer',
+            '-analyzeduration', '1000000',
+            '-probesize', '1000000',
             '-rtsp_transport', 'tcp',
             '-i', self.rtsp_url,
             '-c:v', 'copy',
             '-c:a', 'aac',
-            '-hls_time', '2',
+            '-hls_time', '1',
             '-hls_list_size', '5',
             '-hls_flags', 'delete_segments',
             '-start_number', '0',
@@ -86,20 +94,22 @@ class RTSPStreamConverter:
         try:
             self.process = subprocess.Popen(
                 cmd,
-                stdout=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
-                text=True
+                text=True,
+                bufsize=1
             )
             
-            # Wait for process
-            stdout, stderr = self.process.communicate()
-            if stdout:
-                logger.debug(f"FFmpeg stdout: {stdout}")
-            if self.process.returncode not in (0, None) and self.running:
-                self.last_error = stderr.strip() if stderr else f"FFmpeg exited with code {self.process.returncode}"
+            for line in self.process.stderr:
+                msg = line.strip()
+                if msg:
+                    self.recent_logs.append(msg)
+                    logger.warning(f"FFmpeg: {msg}")
+            
+            returncode = self.process.wait()
+            if returncode not in (0, None) and self.running:
+                self.last_error = '\n'.join(self.recent_logs) or f"FFmpeg exited with code {returncode}"
                 logger.error(f"FFmpeg failed: {self.last_error}")
-            elif stderr:
-                logger.debug(f"FFmpeg stderr: {stderr}")
         
         except FileNotFoundError:
             self.last_error = "FFmpeg not found. Install with: sudo apt-get install ffmpeg"

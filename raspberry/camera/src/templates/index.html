@@ -605,7 +605,11 @@
                 VIDEO_PLAYER.style.display = 'block';
 
                 if (typeof Hls !== 'undefined' && Hls.isSupported()) {
-                    hlsInstance = new Hls({ lowLatencyMode: true });
+                    hlsInstance = new Hls({
+                        lowLatencyMode: true,
+                        manifestLoadingMaxRetry: 6,
+                        manifestLoadingRetryDelay: 1000
+                    });
                     hlsInstance.loadSource(resolvedStreamUrl);
                     hlsInstance.attachMedia(VIDEO_PLAYER);
                     hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
