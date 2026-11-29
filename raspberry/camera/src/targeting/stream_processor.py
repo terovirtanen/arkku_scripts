@@ -95,7 +95,7 @@ class TargetingStreamProcessor:
                     continue
 
                 # Lisää 2x zoom tähän:
-                frame = self.apply_zoom(frame, zoom_factor=2.5)
+                frame = self.apply_zoom(frame, zoom_factor=3.0)
 
                 # Detect target
                 target = self.detector.detect_target(frame)

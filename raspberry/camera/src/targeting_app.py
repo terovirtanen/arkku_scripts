@@ -97,7 +97,7 @@ def index():
 
             .container {
                 width: 100%;
-                max-width: 1200px;
+                max-width: 2400px;
                 background: white;
                 border-radius: 12px;
                 box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
@@ -224,12 +224,6 @@ def index():
                 </div>
 
                 <div class="stats">
-                    <!-- 
-                    <div class="stat-card"> 
-                        <div class="stat-label">Frames</div>
-                        <div class="stat-value" id="frames">0</div>
-                    </div>
-                    -->
                     <div class="stat-card">
                         <div class="stat-label">Target</div>
                         <div class="stat-value" id="target">—</div>
@@ -241,6 +235,10 @@ def index():
                     <div class="stat-card">
                         <div class="stat-label">New Hits</div>
                         <div class="stat-value" id="hits" style="color: #d32f2f;">0</div>
+                    </div>
+                    <div class="stat-card"> 
+                        <div class="stat-label">Frames</div>
+                        <div class="stat-value" id="frames">0</div>
                     </div>
                 </div>
 
