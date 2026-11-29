@@ -1,7 +1,7 @@
 # Rewrite rules for clean URLs
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    
+    RewriteBase /camera/
     # Route all requests to index.php
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
@@ -13,3 +13,12 @@
     Header set X-Content-Type-Options "nosniff"
     Header set X-Frame-Options "SAMEORIGIN"
 </IfModule>
+
+# Estä pääsy .htaccess ja .env tiedostoon
+<Files ".htaccess">
+    Require all denied
+</Files>
+
+<Files ".env">
+    Require all denied
+</Files>
