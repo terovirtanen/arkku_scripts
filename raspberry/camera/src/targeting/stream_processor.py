@@ -93,7 +93,10 @@ class TargetingStreamProcessor:
                 if not ret or frame is None:
                     logger.warning("Failed to read frame from stream")
                     continue
-                
+
+                # Lisää 2x zoom tähän:
+                frame = self.apply_zoom(frame, zoom_factor=2.0)
+
                 # Detect target
                 target = self.detector.detect_target(frame)
                 holes = []
@@ -132,7 +135,27 @@ class TargetingStreamProcessor:
             if self.cap:
                 self.cap.release()
             self.running = False
-    
+
+    def apply_zoom(self, frame, zoom_factor=2.0):
+      if zoom_factor <= 1.0:
+        return frame
+
+      height, width = frame.shape[:2]
+
+      # Lasketaan 2x zoomin mitat (puolet alkuperäisestä)
+      new_width = int(width / zoom_factor)
+      new_height = int(height / zoom_factor)
+
+      # Keskitetään rajaus
+      x1 = (width - new_width) // 2
+      y1 = (height - new_height) // 2
+
+      # Rajataan keskiosa ja skaalataan takaisin alkuperäiseen kokoon
+      cropped = frame[y1 : y1 + new_height, x1 : x1 + new_width]
+      return cv2.resize(
+          cropped, (width, height), interpolation=cv2.INTER_LINEAR
+      )
+
     def _draw_stats(self, frame: np.ndarray, target, hole_count: int, 
                     new_hit_count: int) -> np.ndarray:
         """Draw statistics on frame"""
