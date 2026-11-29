@@ -92,15 +92,15 @@ def index():
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                padding: 20px;
+                padding: 2px;
             }
 
             .container {
                 width: 100%;
                 max-width: 2400px;
                 background: white;
-                border-radius: 1px;
-                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+                border-radius: 12px;
+                box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
                 overflow: hidden;
             }
 
