@@ -217,11 +217,6 @@ def index():
     </head>
     <body>
         <div class="container">
-            <div class="header">
-                <h1>🎯 Target Scoring System</h1>
-                <p>Air Pistol Scoring Table Detection</p>
-            </div>
-
             <div class="content">
                 <div class="stream-container">
                     <img id="streamImage" alt="Target Stream">
@@ -229,10 +224,12 @@ def index():
                 </div>
 
                 <div class="stats">
-                    <div class="stat-card">
+                    <!-- 
+                    <div class="stat-card"> 
                         <div class="stat-label">Frames</div>
                         <div class="stat-value" id="frames">0</div>
                     </div>
+                    -->
                     <div class="stat-card">
                         <div class="stat-label">Target</div>
                         <div class="stat-value" id="target">—</div>
@@ -250,11 +247,6 @@ def index():
                 <div class="controls">
                     <button onclick="refreshStats()">Refresh Stats</button>
                     <button onclick="toggleStream()">Toggle Stream</button>
-                </div>
-
-                <div class="info-box">
-                    <strong>🎯 Targeting System Active</strong>
-                    <div>Detecting target center and bullet holes. New hits highlighted in red for 7 seconds.</div>
                 </div>
             </div>
         </div>
