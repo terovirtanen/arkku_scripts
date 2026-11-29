@@ -99,8 +99,8 @@ def index():
                 width: 100%;
                 max-width: 2400px;
                 background: white;
-                border-radius: 12px;
-                box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+                border-radius: 1px;
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
                 overflow: hidden;
             }
 
