@@ -11,6 +11,8 @@ import logging
 from pathlib import Path
 from time import sleep
 
+import cv2
+
 logger = logging.getLogger(__name__)
 
 
@@ -25,6 +27,7 @@ class RTSPStreamConverter:
         self.process = None
         self.running = False
         self.thread = None
+        self.last_error = None
         
         # Create output directory
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -34,6 +37,15 @@ class RTSPStreamConverter:
         if self.running:
             logger.warning("Stream converter already running")
             return False
+
+        # Clean up stale playlist/segments before starting
+        self.last_error = None
+        for pattern in (self.playlist_file, '*.ts'):
+            for old_file in self.output_dir.glob(pattern):
+                try:
+                    old_file.unlink()
+                except OSError:
+                    pass
         
         self.running = True
         self.thread = threading.Thread(target=self._run_ffmpeg, daemon=True)
@@ -83,12 +95,17 @@ class RTSPStreamConverter:
             stdout, stderr = self.process.communicate()
             if stdout:
                 logger.debug(f"FFmpeg stdout: {stdout}")
-            if stderr:
+            if self.process.returncode not in (0, None) and self.running:
+                self.last_error = stderr.strip() if stderr else f"FFmpeg exited with code {self.process.returncode}"
+                logger.error(f"FFmpeg failed: {self.last_error}")
+            elif stderr:
                 logger.debug(f"FFmpeg stderr: {stderr}")
         
         except FileNotFoundError:
-            logger.error("FFmpeg not found. Install with: sudo apt-get install ffmpeg")
+            self.last_error = "FFmpeg not found. Install with: sudo apt-get install ffmpeg"
+            logger.error(self.last_error)
         except Exception as e:
+            self.last_error = str(e)
             logger.error(f"Error running FFmpeg: {e}")
         finally:
             self.running = False
@@ -107,14 +124,17 @@ class RTSPStreamConverter:
 
 
 class MJPEGStreamConverter:
-    """Converts RTSP stream to MJPEG using FFmpeg"""
+    """Converts RTSP stream to MJPEG served via Flask"""
     
     def __init__(self, rtsp_url, port=8001):
         self.rtsp_url = rtsp_url
         self.port = port
-        self.process = None
+        self.cap = None
         self.running = False
         self.thread = None
+        self.current_frame = None
+        self.frame_lock = threading.Lock()
+        self.last_error = None
     
     def start(self):
         """Start RTSP to MJPEG conversion"""
@@ -122,10 +142,12 @@ class MJPEGStreamConverter:
             logger.warning("MJPEG converter already running")
             return False
         
+        self.last_error = None
+        self.current_frame = None
         self.running = True
-        self.thread = threading.Thread(target=self._run_ffmpeg, daemon=True)
+        self.thread = threading.Thread(target=self._capture_frames, daemon=True)
         self.thread.start()
-        logger.info(f"Started MJPEG stream on port {self.port}")
+        logger.info("Started MJPEG stream converter")
         return True
     
     def stop(self):
@@ -134,52 +156,63 @@ class MJPEGStreamConverter:
             return
         
         self.running = False
-        if self.process:
-            self.process.terminate()
-            try:
-                self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
+        if self.cap:
+            self.cap.release()
+            self.cap = None
+        if self.thread:
+            self.thread.join(timeout=5)
         
         logger.info("Stopped MJPEG stream")
     
-    def _run_ffmpeg(self):
-        """Run FFmpeg process for MJPEG"""
-        cmd = [
-            'ffmpeg',
-            '-rtsp_transport', 'tcp',
-            '-i', self.rtsp_url,
-            '-c:v', 'mpeg4',
-            '-q:v', '5',
-            '-f', 'mjpeg',
-            f'http://127.0.0.1:{self.port}'
-        ]
-        
+    def _capture_frames(self):
+        """Read RTSP frames with OpenCV"""
         try:
-            self.process = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True
-            )
-            
-            stdout, stderr = self.process.communicate()
-            if stdout:
-                logger.debug(f"FFmpeg stdout: {stdout}")
-            if stderr:
-                logger.debug(f"FFmpeg stderr: {stderr}")
-        
-        except FileNotFoundError:
-            logger.error("FFmpeg not found. Install with: sudo apt-get install ffmpeg")
+            self.cap = cv2.VideoCapture(self.rtsp_url)
+            if not self.cap.isOpened():
+                self.last_error = f"Failed to open RTSP stream: {self.rtsp_url}"
+                logger.error(self.last_error)
+                self.running = False
+                return
+
+            self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+
+            while self.running:
+                ret, frame = self.cap.read()
+                if not ret or frame is None:
+                    sleep(0.05)
+                    continue
+                with self.frame_lock:
+                    self.current_frame = frame
         except Exception as e:
-            logger.error(f"Error running FFmpeg: {e}")
+            self.last_error = str(e)
+            logger.error(f"Error capturing MJPEG frames: {e}")
         finally:
+            if self.cap:
+                self.cap.release()
+                self.cap = None
             self.running = False
+
+    def generate_frames(self):
+        """Yield multipart MJPEG frames"""
+        while self.running:
+            with self.frame_lock:
+                frame = None if self.current_frame is None else self.current_frame.copy()
+            if frame is None:
+                sleep(0.05)
+                continue
+            success, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            if not success:
+                continue
+            jpeg_data = buffer.tobytes()
+            yield (b'--frame\r\n'
+                   b'Content-Type: image/jpeg\r\n'
+                   b'Content-Length: ' + str(len(jpeg_data)).encode() + b'\r\n\r\n'
+                   + jpeg_data + b'\r\n')
     
     def is_running(self):
         """Check if converter is running"""
-        return self.running and (self.process is None or self.process.poll() is None)
+        return self.running
     
     def get_stream_url(self):
         """Get MJPEG stream URL"""
-        return f"http://127.0.0.1:{self.port}"
+        return "/api/stream"

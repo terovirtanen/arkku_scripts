@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Shelly Camera Stream Viewer</title>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
     <style>
         * {
             margin: 0;
@@ -351,7 +352,8 @@
             <!-- Video Display Section -->
             <div class="video-section">
                 <div class="video-container">
-                    <video id="videoPlayer" controls playsinline></video>
+                    <video id="videoPlayer" controls playsinline muted autoplay></video>
+                    <img id="mjpegPlayer" style="display: none; width: 100%; height: 100%; object-fit: contain;" alt="Camera Stream">
                     <div class="video-status">
                         <div class="status-indicator" id="statusIndicator"></div>
                         <span id="statusText">Connecting...</span>
@@ -407,6 +409,7 @@
         const BACKEND_BASE = `${window.location.protocol}//${window.location.hostname}:${BACKEND_PORT}`;
         const API_BASE = `${BACKEND_BASE}/api`;
         const VIDEO_PLAYER = document.getElementById('videoPlayer');
+        const MJPEG_PLAYER = document.getElementById('mjpegPlayer');
         const STATUS_INDICATOR = document.getElementById('statusIndicator');
         const STATUS_TEXT = document.getElementById('statusText');
         const SHELLY_IP_INPUT = document.getElementById('shellyIp');
@@ -419,12 +422,16 @@
 
         let currentZoom = 1.0;
         let streamConnected = false;
+        let hlsInstance = null;
 
         // Initialize
-        document.addEventListener('DOMContentLoaded', () => {
-            loadConfig();
+        document.addEventListener('DOMContentLoaded', async () => {
             setupEventListeners();
             setupZoomControls();
+            await loadConfig();
+            if (!streamConnected && SHELLY_IP_INPUT.value.trim()) {
+                connectToCamera();
+            }
         });
 
         function setupEventListeners() {
@@ -454,9 +461,10 @@
         }
 
         function applyZoom() {
-            if (VIDEO_PLAYER.videoWidth > 0) {
-                VIDEO_PLAYER.style.transform = `scale(${currentZoom})`;
-                VIDEO_PLAYER.style.transformOrigin = 'center';
+            const activeTarget = MJPEG_PLAYER.style.display !== 'none' ? MJPEG_PLAYER : VIDEO_PLAYER;
+            if (activeTarget === MJPEG_PLAYER || VIDEO_PLAYER.videoWidth > 0) {
+                activeTarget.style.transform = `scale(${currentZoom})`;
+                activeTarget.style.transformOrigin = 'center';
             }
         }
 
@@ -469,11 +477,18 @@
                 CONFIG_INFO.innerHTML = `
                     <div><strong>Shelly IP:</strong> ${data.shelly_ip}</div>
                     <div><strong>RTSP URL:</strong> ${data.rtsp_url}</div>
-                    <div><strong>Web Server:</strong> ${data.host}:${data.web_port}</div>
+                    <div><strong>Web Server:</strong> ${data.web_host || data.host || '0.0.0.0'}:${data.web_port}</div>
                 `;
+                if (data.stream_url) {
+                    setStreamStatus(true);
+                    loadStreamUrl(data.stream_url, data.stream_format || 'hls');
+                } else {
+                    setStreamStatus(false);
+                }
                 showMessage('Configuration loaded', 'success');
             } catch (error) {
                 console.error('Error loading config:', error);
+                setStreamStatus(false);
                 showMessage('Failed to load configuration', 'error');
             }
         }
@@ -560,6 +575,13 @@
             }
         }
 
+        function destroyHls() {
+            if (hlsInstance) {
+                hlsInstance.destroy();
+                hlsInstance = null;
+            }
+        }
+
         function loadStreamUrl(streamUrl, format) {
             if (!streamUrl) {
                 const message = `
@@ -573,27 +595,58 @@
                 return;
             }
 
+            destroyHls();
             const resolvedStreamUrl = streamUrl.startsWith('/') ? `${BACKEND_BASE}${streamUrl}` : streamUrl;
 
             // Load video based on format
             if (format === 'hls') {
-                VIDEO_PLAYER.src = resolvedStreamUrl;
-                VIDEO_PLAYER.type = 'application/x-mpegURL';
-                // Reload to trigger HLS player
-                VIDEO_PLAYER.load();
-                VIDEO_PLAYER.play();
+                MJPEG_PLAYER.style.display = 'none';
+                MJPEG_PLAYER.src = '';
+                VIDEO_PLAYER.style.display = 'block';
+
+                if (typeof Hls !== 'undefined' && Hls.isSupported()) {
+                    hlsInstance = new Hls({ lowLatencyMode: true });
+                    hlsInstance.loadSource(resolvedStreamUrl);
+                    hlsInstance.attachMedia(VIDEO_PLAYER);
+                    hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
+                        VIDEO_PLAYER.play().catch(() => {});
+                    });
+                    hlsInstance.on(Hls.Events.ERROR, (event, data) => {
+                        if (data.fatal) {
+                            console.error('HLS error:', data);
+                            showMessage(`Stream error (${data.details})`, 'error');
+                            setStreamStatus(false);
+                        }
+                    });
+                } else if (VIDEO_PLAYER.canPlayType('application/vnd.apple.mpegurl')) {
+                    VIDEO_PLAYER.src = resolvedStreamUrl;
+                    VIDEO_PLAYER.load();
+                    VIDEO_PLAYER.play().catch(() => {});
+                } else {
+                    showMessage('Browser does not support HLS playback', 'error');
+                    setStreamStatus(false);
+                    return;
+                }
             } else if (format === 'mjpeg') {
-                VIDEO_PLAYER.src = resolvedStreamUrl;
-                VIDEO_PLAYER.type = 'video/mp4';
+                VIDEO_PLAYER.pause();
+                VIDEO_PLAYER.removeAttribute('src');
                 VIDEO_PLAYER.load();
-                VIDEO_PLAYER.play();
+                VIDEO_PLAYER.style.display = 'none';
+                MJPEG_PLAYER.style.display = 'block';
+                MJPEG_PLAYER.src = `${resolvedStreamUrl}?t=${Date.now()}`;
             }
 
             showMessage(`Stream loaded (${format.toUpperCase()})`, 'success');
         }
 
         function disconnectFromCamera() {
-            VIDEO_PLAYER.src = '';
+            destroyHls();
+            VIDEO_PLAYER.pause();
+            VIDEO_PLAYER.removeAttribute('src');
+            VIDEO_PLAYER.load();
+            MJPEG_PLAYER.src = '';
+            MJPEG_PLAYER.style.display = 'none';
+            VIDEO_PLAYER.style.display = 'block';
             setStreamStatus(false);
             showMessage('Disconnected from camera', 'success');
         }

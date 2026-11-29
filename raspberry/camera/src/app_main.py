@@ -6,9 +6,10 @@ Displays live RTSP stream from Shelly Camera with web interface and zoom support
 
 import logging
 import sys
+import time
 from pathlib import Path
 
-from flask import Flask, render_template, request, jsonify, send_from_directory
+from flask import Flask, render_template, request, jsonify, send_from_directory, Response
 from flask_cors import CORS
 
 from .config import ConfigManager
@@ -122,14 +123,18 @@ def start_stream():
             port = config_manager.get('mjpeg_port', 8001)
             stream_converter = MJPEGStreamConverter(rtsp_url, port)
         else:  # hls
-            output_dir = config_manager.get('hls_output_dir', './hls_stream')
-            stream_converter = RTSPStreamConverter(rtsp_url, output_dir)
+            stream_converter = RTSPStreamConverter(rtsp_url, str(get_hls_dir()))
         
         stream_converter.start()
         
-        # Give it a moment to start
-        import time
-        time.sleep(2)
+        # Wait briefly for playlist or first frame to become ready
+        deadline = time.monotonic() + 8.0
+        while time.monotonic() < deadline and stream_converter.is_running():
+            if stream_format == 'hls' and stream_converter.output_path.exists():
+                break
+            if stream_format == 'mjpeg' and stream_converter.current_frame is not None:
+                break
+            time.sleep(0.25)
         
         if stream_converter.is_running():
             return jsonify({
@@ -140,7 +145,7 @@ def start_stream():
         else:
             return jsonify({
                 'status': 'failed',
-                'error': 'Stream converter failed to start'
+                'error': stream_converter.last_error or 'Stream converter failed to start'
             }), 500
     
     except Exception as e:
@@ -191,12 +196,26 @@ def health_check():
     }), (200 if is_connected else 503)
 
 
+@app.route('/api/stream')
+def serve_mjpeg():
+    """Serve live MJPEG stream"""
+    if not isinstance(stream_converter, MJPEGStreamConverter) or not stream_converter.is_running():
+        return jsonify({'error': 'MJPEG stream not running'}), 503
+
+    return Response(
+        stream_converter.generate_frames(),
+        mimetype='multipart/x-mixed-replace; boundary=frame',
+        headers={'Cache-Control': 'no-cache, no-store, must-revalidate'}
+    )
+
+
 @app.route('/hls_stream/<path:filename>')
 def serve_hls(filename):
     """Serve HLS playlist and segments"""
-    hls_dir = config_manager.get('hls_output_dir', './hls_stream')
     try:
-        return send_from_directory(hls_dir, filename)
+        response = send_from_directory(str(get_hls_dir()), filename)
+        response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        return response
     except Exception as e:
         logger.error(f"Error serving HLS file: {e}")
         return jsonify({'error': 'File not found'}), 404
@@ -230,6 +249,11 @@ def internal_error(error):
 
 
 # Helper functions
+
+def get_hls_dir() -> Path:
+    """Resolve HLS output directory consistently for FFmpeg and Flask"""
+    return Path(config_manager.get('hls_output_dir', './hls_stream')).resolve()
+
 
 def get_stream_url():
     """Get current stream URL based on format"""

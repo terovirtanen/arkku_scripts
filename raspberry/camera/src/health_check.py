@@ -23,12 +23,17 @@ def ping_host(host: str, timeout: int = 2) -> bool:
         True if host responds to ping, False otherwise
     """
     try:
-        # Use different ping commands for different OSes
         import platform
-        param = '-n' if platform.system().lower() == 'windows' else '-c'
-        
+        system = platform.system().lower()
+        if system == 'windows':
+            cmd = ['ping', '-n', '1', '-w', str(timeout * 1000), host]
+        elif system == 'darwin':
+            cmd = ['ping', '-c', '1', '-W', str(timeout * 1000), host]
+        else:
+            cmd = ['ping', '-c', '1', '-W', str(timeout), host]
+
         result = subprocess.run(
-            ['ping', param, '1', '-W', str(timeout * 1000), host],
+            cmd,
             capture_output=True,
             timeout=timeout + 1
         )
