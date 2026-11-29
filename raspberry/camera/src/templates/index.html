@@ -403,7 +403,8 @@
     </div>
 
     <script>
-        const API_BASE = '/api';
+        const BASE_PATH = window.location.pathname.replace(/\/+$/, '');
+        const API_BASE = `${BASE_PATH}/api`;
         const VIDEO_PLAYER = document.getElementById('videoPlayer');
         const STATUS_INDICATOR = document.getElementById('statusIndicator');
         const STATUS_TEXT = document.getElementById('statusText');
@@ -571,15 +572,17 @@
                 return;
             }
 
+            const resolvedStreamUrl = streamUrl.startsWith('/') ? `${BASE_PATH}${streamUrl}` : streamUrl;
+
             // Load video based on format
             if (format === 'hls') {
-                VIDEO_PLAYER.src = streamUrl;
+                VIDEO_PLAYER.src = resolvedStreamUrl;
                 VIDEO_PLAYER.type = 'application/x-mpegURL';
                 // Reload to trigger HLS player
                 VIDEO_PLAYER.load();
                 VIDEO_PLAYER.play();
             } else if (format === 'mjpeg') {
-                VIDEO_PLAYER.src = streamUrl;
+                VIDEO_PLAYER.src = resolvedStreamUrl;
                 VIDEO_PLAYER.type = 'video/mp4';
                 VIDEO_PLAYER.load();
                 VIDEO_PLAYER.play();
