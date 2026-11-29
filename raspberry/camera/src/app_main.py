@@ -37,8 +37,9 @@ stream_converter = None
 @app.route('/')
 def index():
     """Serve the main page"""
-    return render_template('index.html', 
-                          shelly_ip=config_manager.get('shelly_ip'))
+    return render_template('index.html',
+                          shelly_ip=config_manager.get('shelly_ip'),
+                          web_port=config_manager.get('web_port', 8000))
 
 
 @app.route('/api/config', methods=['GET'])

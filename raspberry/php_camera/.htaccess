@@ -1,7 +1,6 @@
 # Rewrite rules for clean URLs
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteBase /
     
     # Route all requests to index.php
     RewriteCond %{REQUEST_FILENAME} !-f

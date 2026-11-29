@@ -8,6 +8,7 @@ Runs on separate port (default 8100) from main camera server
 import os
 import logging
 from flask import Flask, render_template_string, Response, jsonify
+from flask_cors import CORS
 from pathlib import Path
 import threading
 
@@ -17,6 +18,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
+CORS(app)
 app.config['JSON_SORT_KEYS'] = False
 
 # Configuration
@@ -222,7 +224,7 @@ def index():
 
             <div class="content">
                 <div class="stream-container">
-                    <img id="streamImage" src="/api/stream" alt="Target Stream">
+                    <img id="streamImage" alt="Target Stream">
                     <div class="stream-status" id="status">Connecting...</div>
                 </div>
 
@@ -258,7 +260,8 @@ def index():
         </div>
 
         <script>
-            const API_BASE = window.location.origin;
+            const API_BASE = `${window.location.protocol}//${window.location.hostname}:{{ targeting_port }}`;
+            document.getElementById('streamImage').src = `${API_BASE}/api/stream`;
 
             async function refreshStats() {
                 try {
@@ -295,7 +298,7 @@ def index():
     </body>
     </html>
     '''
-    return render_template_string(html)
+    return render_template_string(html, targeting_port=config.web_port)
 
 
 @app.route('/api/stream')

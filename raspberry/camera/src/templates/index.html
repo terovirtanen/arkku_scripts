@@ -403,8 +403,9 @@
     </div>
 
     <script>
-        const BASE_PATH = window.location.pathname.replace(/\/+$/, '');
-        const API_BASE = `${BASE_PATH}/api`;
+        const BACKEND_PORT = Number('{{ web_port | default(8000) }}') || 8000;
+        const BACKEND_BASE = `${window.location.protocol}//${window.location.hostname}:${BACKEND_PORT}`;
+        const API_BASE = `${BACKEND_BASE}/api`;
         const VIDEO_PLAYER = document.getElementById('videoPlayer');
         const STATUS_INDICATOR = document.getElementById('statusIndicator');
         const STATUS_TEXT = document.getElementById('statusText');
@@ -572,7 +573,7 @@
                 return;
             }
 
-            const resolvedStreamUrl = streamUrl.startsWith('/') ? `${BASE_PATH}${streamUrl}` : streamUrl;
+            const resolvedStreamUrl = streamUrl.startsWith('/') ? `${BACKEND_BASE}${streamUrl}` : streamUrl;
 
             // Load video based on format
             if (format === 'hls') {
