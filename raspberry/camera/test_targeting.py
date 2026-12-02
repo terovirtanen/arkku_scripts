@@ -37,18 +37,18 @@ def create_test_target_image(width=640, height=480):
         cv2.circle(img, center, radius, (200, 200, 200), 2)
     
     # Draw black center area (target)
-    cv2.circle(img, center, int(base_radius * 0.3), (10, 10, 10), -1)
+    cv2.circle(img, center, int(base_radius * 0.3), (75, 75, 75), -1)
     
     # Draw some bullet holes (very dark spots)
     hole_positions = [
-        (center[0] - 10, center[1] - 5, 3),   # Bullseye area
-        (center[0] + 15, center[1] + 10, 2.5),  # Near bullseye
-        (center[0] - 20, center[1] + 25, 2),    # Outer ring
-        (center[0] + 30, center[1] - 15, 2),    # Outer ring
+        (center[0] - 10, center[1] - 5, 4),
+        (center[0] + 15, center[1] + 10, 4),
+        (center[0] - 20, center[1] + 25, 4),
+        (center[0] + 30, center[1] - 15, 4),
     ]
     
     for x, y, r in hole_positions:
-        cv2.circle(img, (int(x), int(y)), int(r), (5, 5, 5), -1)
+        cv2.circle(img, (int(x), int(y)), int(r), (0, 0, 0), -1)
     
     return img
 
@@ -86,7 +86,10 @@ def test_target_detection():
     for i, hole in enumerate(holes):
         print(f"   Hole {i+1}: ({hole.x:.1f}, {hole.y:.1f}), " 
               f"radius={hole.radius:.1f}, ring={hole.score_ring}")
-    
+    if len(holes) != 4:
+        print("✗ Expected four distinct holes")
+        return False
+
     return target, holes
 
 
@@ -156,7 +159,7 @@ def test_drawing():
     print(f"3. Detected {len(holes)} holes")
     
     # Simulate some highlighted holes
-    highlighted = holes[:1] if holes else []
+    highlighted = [(hole, 1.0) for hole in holes[:1]]
     
     # Draw
     annotated = draw_target_and_hits(test_img, target, holes, highlighted)

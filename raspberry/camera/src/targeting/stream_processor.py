@@ -8,10 +8,11 @@ Streams processed video with annotations over HTTP MJPEG
 import cv2
 import threading
 import logging
+import math
 from typing import Optional, Tuple
 import numpy as np
 from os import getenv
-from . import TargetDetector, HitTracker, draw_target_and_hits
+from . import TargetDetector, TargetCenter, HitChangeDetector, HitTracker, draw_target_and_hits
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ class TargetingStreamProcessor:
         self.highlight_color = highlight_color
         
         self.detector = TargetDetector()
+        self.change_detector = HitChangeDetector()
         self.tracker = HitTracker(hit_highlight_duration)
         
         self.cap: Optional[cv2.VideoCapture] = None
@@ -55,6 +57,8 @@ class TargetingStreamProcessor:
             logger.warning("Stream processor already running")
             return False
         
+        self.change_detector = HitChangeDetector()
+        self.tracker = HitTracker(self.hit_highlight_duration)
         self.running = True
         self.thread = threading.Thread(target=self._process_stream, daemon=True)
         self.thread.start()
@@ -94,9 +98,6 @@ class TargetingStreamProcessor:
                     logger.warning("Failed to read frame from stream")
                     continue
 
-                # Lisää 2x zoom tähän:
-                frame = self.apply_zoom(frame, zoom_factor=3.0)
-
                 # Detect target
                 target = self.detector.detect_target(frame)
                 holes = []
@@ -104,10 +105,12 @@ class TargetingStreamProcessor:
                 
                 if target:
                     self.stats['targets_detected'] += 1
-                    holes = self.detector.detect_bullet_holes(frame, target)
+                    holes = self.change_detector.update(frame, target)
                     self.stats['holes_detected'] += len(holes)
-                    new_hits = self.tracker.update(holes)
+                    new_hits = self.tracker.record_hits(holes)
                     self.stats['new_hits'] += len(new_hits)
+                else:
+                    self.change_detector.reset_pending()
                 
                 # Get holes to highlight
                 highlighted = self.tracker.get_highlighted_holes()
@@ -119,9 +122,10 @@ class TargetingStreamProcessor:
                     draw_target=target is not None,
                     highlight_color=self.highlight_color
                 )
+                annotated = self.apply_zoom(annotated, target)
                 
                 # Add stats overlay
-                annotated = self._draw_stats(annotated, target, len(holes), len(new_hits))
+                annotated = self._draw_stats(annotated, target, len(new_hits))
                 
                 # Update current frame
                 with self.frame_lock:
@@ -136,28 +140,27 @@ class TargetingStreamProcessor:
                 self.cap.release()
             self.running = False
 
-    def apply_zoom(self, frame, zoom_factor=2.0):
-      if zoom_factor <= 1.0:
-        return frame
+    def apply_zoom(self, frame: np.ndarray, target: Optional[TargetCenter]) -> np.ndarray:
+        """Zoom towards the target while keeping the scoring rings visible."""
+        if target is None or target.radius <= 0:
+            return frame
 
-      height, width = frame.shape[:2]
+        height, width = frame.shape[:2]
+        # On an air pistol target, the outer scoring ring is about 2.6 times
+        # the radius of the black center detected by TargetDetector.
+        target_diameter = 2 * target.radius * 2.6
+        zoom_factor = min(3.0, max(1.0, 0.85 * min(width, height) / target_diameter))
+        if zoom_factor <= 1.0:
+            return frame
 
-      # Lasketaan 2x zoomin mitat (puolet alkuperäisestä)
-      new_width = int(width / zoom_factor)
-      new_height = int(height / zoom_factor)
+        crop_width = min(width, math.ceil(width / zoom_factor))
+        crop_height = min(height, math.ceil(height / zoom_factor))
+        x1 = max(0, min(width - crop_width, round(target.x - crop_width / 2)))
+        y1 = max(0, min(height - crop_height, round(target.y - crop_height / 2)))
+        cropped = frame[y1:y1 + crop_height, x1:x1 + crop_width]
+        return cv2.resize(cropped, (width, height), interpolation=cv2.INTER_LINEAR)
 
-      # Keskitetään rajaus
-      x1 = (width - new_width) // 2
-      y1 = (height - new_height) // 2
-
-      # Rajataan keskiosa ja skaalataan takaisin alkuperäiseen kokoon
-      cropped = frame[y1 : y1 + new_height, x1 : x1 + new_width]
-      return cv2.resize(
-          cropped, (width, height), interpolation=cv2.INTER_LINEAR
-      )
-
-    def _draw_stats(self, frame: np.ndarray, target, hole_count: int, 
-                    new_hit_count: int) -> np.ndarray:
+    def _draw_stats(self, frame: np.ndarray, target, new_hit_count: int) -> np.ndarray:
         """Draw statistics on frame"""
         h, w = frame.shape[:2]
         
@@ -173,7 +176,7 @@ class TargetingStreamProcessor:
                    (20, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
         
         y += 25
-        cv2.putText(frame, f"Holes: {hole_count}",
+        cv2.putText(frame, f"Total Hits: {self.stats['new_hits']}",
                    (20, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
         
         y += 25

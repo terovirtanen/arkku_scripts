@@ -7,6 +7,7 @@ Detects the circular black target area and identifies bullet holes (hits)
 import cv2
 import numpy as np
 import logging
+import math
 from typing import Tuple, List, Optional
 from dataclasses import dataclass
 from time import time
@@ -31,6 +32,11 @@ class BulletHole:
     radius: float
     detected_time: float
     score_ring: int = 0  # 1-10, calculated based on distance from center
+
+
+def _score_ring(distance: float, target_radius: float) -> int:
+    # The black center ends at the 7-ring; ring spacing is about 0.27 radii.
+    return max(0, min(10, 7 - math.ceil((distance / target_radius - 1) / 0.27)))
 
 
 class TargetDetector:
@@ -77,7 +83,7 @@ class TargetDetector:
         
         # Minimum area check (avoid noise)
         frame_area = frame.shape[0] * frame.shape[1]
-        if area < frame_area * 0.01:  # At least 1% of frame
+        if area < frame_area * 0.003:  # At least 0.3% of frame
             logger.debug(f"Contour area too small: {area}")
             return None
         
@@ -106,100 +112,178 @@ class TargetDetector:
                            min_hole_area: float = 5.0,
                            max_hole_area: Optional[float] = None) -> List[BulletHole]:
         """
-        Detect bullet holes (small black spots) on the target
+        Detect dark, approximately 4.5 mm holes on the 170 mm reference target.
         
         Args:
             frame: Input image frame
-            target: Detected target center and radius
+            target: Detected black center and radius
             min_hole_area: Minimum area for a bullet hole (pixels²)
             max_hole_area: Maximum area for a bullet hole (pixels²)
             
         Returns:
             List of detected BulletHole objects
         """
-        if frame is None or target is None:
+        if frame is None or target is None or target.radius <= 0:
             return []
-        
-        # Create mask for target area
+
+        # The reference paper is about 2.85 times the black center's diameter.
+        paper_half_width = target.radius * 2.85
+        expected_radius = paper_half_width * 4.5 / 170.0
         h, w = frame.shape[:2]
-        mask = np.zeros((h, w), dtype=np.uint8)
-        cv2.circle(mask, (int(target.x), int(target.y)), int(target.radius), 255, -1)
-        
-        # Convert to HSV for better black detection
-        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        
-        # Detect very dark spots (bullet holes)
-        # Bullet holes are very dark, darker than the target itself
-        _, holes_binary = cv2.threshold(gray, 50, 255, cv2.THRESH_BINARY_INV)
-        
-        # Apply only to target area
-        holes_binary = cv2.bitwise_and(holes_binary, holes_binary, mask=mask)
-        
-        # Remove noise
-        holes_binary = cv2.morphologyEx(holes_binary, cv2.MORPH_OPEN, 
-                                        cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)),
-                                        iterations=1)
-        
-        # Find contours
+        x1 = max(0, math.floor(target.x - paper_half_width))
+        y1 = max(0, math.floor(target.y - paper_half_width))
+        x2 = min(w, math.ceil(target.x + paper_half_width))
+        y2 = min(h, math.ceil(target.y + paper_half_width))
+        if x1 >= x2 or y1 >= y2:
+            logger.warning("Detected target lies outside the frame")
+            return []
+
+        gray = cv2.cvtColor(frame[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY)
+        background = cv2.GaussianBlur(gray, (0, 0), max(1.0, expected_radius * 2))
+        contrast = cv2.subtract(background, gray)
+        _, holes_binary = cv2.threshold(contrast, 35, 255, cv2.THRESH_BINARY)
+
+        # Remove thin printed rings while retaining approximately round holes.
+        kernel_size = max(3, round(expected_radius * 0.8) * 2 + 1)
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
+        holes_binary = cv2.morphologyEx(holes_binary, cv2.MORPH_OPEN, kernel)
         contours, _ = cv2.findContours(holes_binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        
+
+        min_area = max(min_hole_area, np.pi * (expected_radius * 0.5) ** 2)
+        max_area = np.pi * (expected_radius * 1.7) ** 2
+        if max_hole_area is not None:
+            max_area = min(max_area, max_hole_area)
         bullet_holes: List[BulletHole] = []
         current_time = time()
-        
+
         for contour in contours:
             area = cv2.contourArea(contour)
-            
-            # Area check
-            if area < min_hole_area:
+            if area < min_area or area > max_area:
                 continue
-            
-            if max_hole_area and area > max_hole_area:
-                continue
-            
-            # Fit circle to hole
-            if len(contour) < 5:
-                continue
-            
+
             (x, y), radius = cv2.minEnclosingCircle(contour)
-            
-            # Check if it's roughly circular
             area_ratio = area / (np.pi * radius * radius) if radius > 0 else 0
-            if area_ratio < 0.5:  # At least 50% circular
+            if area_ratio < 0.5:
                 continue
-            
-            # Calculate distance from target center
-            dist_from_center = np.sqrt((x - target.x)**2 + (y - target.y)**2)
-            
-            # Must be within target radius
-            if dist_from_center > target.radius:
+
+            x += x1
+            y += y1
+            distance = math.hypot(x - target.x, y - target.y)
+            if distance > paper_half_width:
                 continue
-            
-            hole = BulletHole(
-                x=float(x),
-                y=float(y),
-                radius=float(radius),
-                detected_time=current_time
-            )
-            
-            # Calculate score ring (10 = bullseye, 1 = outer ring)
-            # Approximate scoring: innermost 20% = 10, next 20% = 8, etc.
-            ring_ratio = dist_from_center / target.radius
-            if ring_ratio < 0.2:
-                hole.score_ring = 10
-            elif ring_ratio < 0.4:
-                hole.score_ring = 8
-            elif ring_ratio < 0.6:
-                hole.score_ring = 6
-            elif ring_ratio < 0.8:
-                hole.score_ring = 4
-            else:
-                hole.score_ring = 2
-            
-            bullet_holes.append(hole)
+            # A blurred black-center edge can otherwise resemble a small hole.
+            if target.radius - 2 * expected_radius < distance < target.radius:
+                inner_distance = max(0, target.radius - 3 * expected_radius)
+                inner_x = round(target.x + (x - target.x) * inner_distance / distance)
+                inner_y = round(target.y + (y - target.y) * inner_distance / distance)
+                if (x1 <= inner_x < x2 and y1 <= inner_y < y2 and
+                        int(gray[round(y) - y1, round(x) - x1]) >=
+                        int(gray[inner_y - y1, inner_x - x1]) - 25):
+                    continue
+            bullet_holes.append(BulletHole(
+                x=float(x), y=float(y), radius=float(radius),
+                detected_time=current_time, score_ring=_score_ring(distance, target.radius)
+            ))
         
         logger.debug(f"Detected {len(bullet_holes)} bullet hole(s)")
         return bullet_holes
+
+
+class HitChangeDetector:
+    """Detect persistent, pellet-sized changes relative to the first target frame."""
+
+    def __init__(self):
+        self.reference: Optional[np.ndarray] = None
+        self.reference_target: Optional[TargetCenter] = None
+        self.origin: Tuple[int, int] = (0, 0)
+        self.stability: Optional[np.ndarray] = None
+
+    def reset_pending(self) -> None:
+        """Discard incomplete changes when the target is temporarily lost."""
+        if self.stability is not None:
+            self.stability.fill(0)
+
+    def update(self, frame: np.ndarray, target: TargetCenter) -> List[BulletHole]:
+        if target.radius <= 0:
+            logger.warning("Cannot compare frames with a non-positive target radius")
+            return []
+
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        if self.reference is None:
+            h, w = gray.shape
+            half_width = target.radius * 2.85
+            x1 = max(0, math.floor(target.x - half_width))
+            y1 = max(0, math.floor(target.y - half_width))
+            x2 = min(w, math.ceil(target.x + half_width))
+            y2 = min(h, math.ceil(target.y + half_width))
+            if x1 >= x2 or y1 >= y2:
+                logger.warning("Cannot initialize hit detection outside the frame")
+                return []
+            self.origin = (x1, y1)
+            self.reference_target = target
+            self.reference = cv2.GaussianBlur(gray[y1:y2, x1:x2], (3, 3), 0)
+            self.stability = np.zeros(self.reference.shape, dtype=np.uint8)
+            return []
+
+        assert self.reference_target is not None
+        assert self.stability is not None
+        ref_target = self.reference_target
+        x1, y1 = self.origin
+        height, width = self.reference.shape
+        scale = ref_target.radius / target.radius
+        transform = np.float32([[scale, 0, ref_target.x - scale * target.x - x1],
+                                [0, scale, ref_target.y - scale * target.y - y1]])
+        aligned = cv2.warpAffine(gray, transform, (width, height))
+        aligned = cv2.GaussianBlur(aligned, (3, 3), 0)
+        valid = cv2.warpAffine(np.full(gray.shape, 255, dtype=np.uint8), transform,
+                               (width, height), flags=cv2.INTER_NEAREST)
+        valid = cv2.erode(valid, np.ones((3, 3), dtype=np.uint8),
+                          borderType=cv2.BORDER_CONSTANT, borderValue=0)
+        sample_valid = valid[::4, ::4] > 0
+        if not np.any(sample_valid):
+            logger.warning("Target is outside the visible frame")
+            self.reset_pending()
+            return []
+        samples = (aligned[::4, ::4].astype(np.int16) -
+                   self.reference[::4, ::4].astype(np.int16))
+        offset = int(np.median(samples[sample_valid]))
+        adjusted = np.clip(aligned.astype(np.int16) - offset, 0, 255).astype(np.uint8)
+        changed = (cv2.absdiff(adjusted, self.reference) >= 35) & (valid > 0)
+
+        if np.count_nonzero(changed) > np.count_nonzero(valid) * 0.1:
+            self.reset_pending()
+            logger.debug("Ignoring extensive target image change")
+            return []
+        self.stability = np.where(changed, np.minimum(self.stability + 1, 3), 0).astype(np.uint8)
+        stable = (self.stability >= 3).astype(np.uint8)
+        count, _, stats, centroids = cv2.connectedComponentsWithStats(stable, connectivity=8)
+        expected_radius = ref_target.radius * 2.85 * 4.5 / 170.0
+        min_area = max(3, np.pi * expected_radius ** 2 * 0.04)
+        max_area = np.pi * (expected_radius * 1.6) ** 2
+        max_size = math.ceil(expected_radius * 3.2)
+        hits = []
+        for i in range(1, count):
+            left, top, component_width, component_height, area = stats[i]
+            if (area < min_area or area > max_area or
+                    component_width > max_size or component_height > max_size):
+                continue
+            ref_x = float(centroids[i][0]) + x1
+            ref_y = float(centroids[i][1]) + y1
+            x = target.x + (ref_x - ref_target.x) / scale
+            y = target.y + (ref_y - ref_target.y) / scale
+            distance = math.hypot(ref_x - ref_target.x, ref_y - ref_target.y)
+            hits.append(BulletHole(
+                x=x, y=y, radius=expected_radius / scale, detected_time=time(),
+                score_ring=_score_ring(distance, ref_target.radius)
+            ))
+            # Commit only this change, so unrelated pending changes are retained.
+            left = max(0, left - 2)
+            top = max(0, top - 2)
+            right = min(width, stats[i, cv2.CC_STAT_LEFT] + component_width + 2)
+            bottom = min(height, stats[i, cv2.CC_STAT_TOP] + component_height + 2)
+            self.reference[top:bottom, left:right] = adjusted[top:bottom, left:right]
+            self.stability[top:bottom, left:right] = 0
+        return hits
 
 
 class HitTracker:
@@ -225,11 +309,6 @@ class HitTracker:
             List of new holes detected in this frame
         """
         new_hits: List[BulletHole] = []
-        current_time = time()
-        
-        # Remove expired highlights
-        self.new_hits = [(h, end_t) for h, end_t in self.new_hits if end_t > current_time]
-        
         # Find new holes
         for hole in current_holes:
             is_new = True
@@ -244,13 +323,18 @@ class HitTracker:
             
             if is_new:
                 new_hits.append(hole)
-                # Add to highlight list with expiration time
-                end_time = current_time + self.hit_highlight_duration
-                self.new_hits.append((hole, end_time))
-                logger.info(f"New hit detected at ({hole.x:.1f}, {hole.y:.1f}), ring {hole.score_ring}")
         
         self.previous_holes = current_holes
-        return new_hits
+        return self.record_hits(new_hits)
+
+    def record_hits(self, hits: List[BulletHole]) -> List[BulletHole]:
+        """Highlight already-confirmed hit events without deduplicating by position."""
+        current_time = time()
+        self.new_hits = [(h, end_t) for h, end_t in self.new_hits if end_t > current_time]
+        for hole in hits:
+            self.new_hits.append((hole, current_time + self.hit_highlight_duration))
+            logger.info(f"New hit detected at ({hole.x:.1f}, {hole.y:.1f}), ring {hole.score_ring}")
+        return hits
     
     def get_highlighted_holes(self) -> List[Tuple[BulletHole, float]]:
         """
@@ -318,8 +402,7 @@ def draw_target_and_hits(frame: np.ndarray, target: Optional[TargetCenter],
     if highlighted_holes is None:
         highlighted_holes = []
     
-    # Create set of highlighted hole references for quick lookup
-    highlighted_set = {hole for hole, _ in highlighted_holes}
+    highlighted = [hole for hole, _ in highlighted_holes]
     
     # Draw target circle
     if target and draw_target:
@@ -330,7 +413,7 @@ def draw_target_and_hits(frame: np.ndarray, target: Optional[TargetCenter],
     
     # Draw all non-highlighted holes in orange
     for hole in holes:
-        if hole not in highlighted_set:
+        if hole not in highlighted:
             cv2.circle(output, (int(hole.x), int(hole.y)), int(hole.radius) + 2,
                        color=(255, 165, 0), thickness=2, lineType=cv2.LINE_AA)
             cv2.putText(output, str(hole.score_ring),

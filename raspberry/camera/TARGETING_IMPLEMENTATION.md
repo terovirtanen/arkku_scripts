@@ -60,7 +60,6 @@ src/
   - TARGETING_PORT (default: 8100)
   - HIT_HIGHLIGHT_DURATION (default: 7s)
   - SHELLY_RTSP_URL
-  - TARGET_MIN/MAX_HOLE_AREA
   - STREAM_QUALITY
 ```
 
@@ -103,25 +102,22 @@ test_targeting.py                   # Targeting system tests
 ### 2. Bullet Hole Detection (Luodin reikä -tunnistus)
 
 **Algoritmi:**
-1. Luo mask taulu-alueelle
-2. Tunnista erittäin tummat pikselit
-3. Kontuuri-tunnistus poiminnon sisällä
-4. Suodata koko ja ympyrämäisyys
-5. Laske etäisyys taulu-keskiöstä
-6. Määritä pisteytys (10 = bullseye)
+1. Tallenna ensimmäinen taulukuva vertailupohjaksi
+2. Kohdista kuvat tunnistetun keskiön perusteella ja vertaa niitä pohjaan
+3. Vahvista noin 4,5 mm kokoinen tai pienempi muutos kolmesta peräkkäisestä kuvasta
+4. Päivitä muuttuneen kohdan vertailupohja ja arvioi pisteytys
 
 **Tulos:**
-- Reikien sijainnit (x, y)
-- Reikien säde (radius)
-- Pisteytysjärjestelmä (1-10)
+- Uusien muutosten sijainnit (x, y)
+- Arvioitu reiän säde (radius)
+- Arvioitu pisterengas (0-10)
 
 ### 3. Hit Tracking (Osuma-seuranta)
 
 **Algoritmi:**
-1. Joka kuvassa: vertaa nykyisiä reikiä edellisiin
-2. Tunnista uudet reiät (ei aiemmin näkyvillä)
-3. Merkitse uudet osumit highlights-listaan
-4. Poista vanhentuneet korostukset
+1. Merkitse vahvistetut muutokset uusiksi osumiksi
+2. Korosta myös vanhan reiän laajeneminen
+3. Poista vanhentuneet korostukset
 
 **Fade-out efekti:**
 - Ensimmäinen puolikas (0-3,5s): alpha = 1.0 (täysi väri)
@@ -136,7 +132,6 @@ test_targeting.py                   # Targeting system tests
 
 Annotoidulla kuvalla näkyy:
 - 🟢 Taulu-ympyrä (vihreä)
-- 🟠 Kaikki reiät (oranssi + pisteytys)
 - 🔴 Uudet osumit (konfiguroitava väri + pisteytys)
   - Ensimmäinen puolikas: täysväri (kiinteä)
   - Toinen puolikas: fade-out (väri haalenemaan)

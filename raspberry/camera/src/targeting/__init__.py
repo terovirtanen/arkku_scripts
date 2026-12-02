@@ -1,6 +1,7 @@
 # Target detection and scoring module
 from .target_detector import (
     TargetDetector,
+    HitChangeDetector,
     HitTracker,
     TargetCenter,
     BulletHole,
@@ -14,6 +15,7 @@ from .stream_processor import (
 
 __all__ = [
     'TargetDetector',
+    'HitChangeDetector',
     'HitTracker',
     'TargetCenter',
     'BulletHole',

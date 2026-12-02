@@ -229,11 +229,7 @@ def index():
                         <div class="stat-value" id="target">—</div>
                     </div>
                     <div class="stat-card">
-                        <div class="stat-label">Total Holes</div>
-                        <div class="stat-value" id="holes">0</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-label">New Hits</div>
+                        <div class="stat-label">Hits Since Start</div>
                         <div class="stat-value" id="hits" style="color: #d32f2f;">0</div>
                     </div>
                     <div class="stat-card"> 
@@ -260,7 +256,6 @@ def index():
 
                     document.getElementById('frames').textContent = stats.frames_processed || 0;
                     document.getElementById('target').textContent = stats.targets_detected > 0 ? '✓' : '✗';
-                    document.getElementById('holes').textContent = stats.holes_detected || 0;
                     document.getElementById('hits').textContent = stats.new_hits || 0;
 
                     document.getElementById('status').textContent = 'Live';

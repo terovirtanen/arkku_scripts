@@ -6,7 +6,8 @@ Targeting-järjestelmä on erillinen prosessi, joka prosessoi Shelly Camerasta s
 
 **Pääominaisuudet:**
 - 🔴 Mustan keskiön (target) tunnistaminen
-- 💥 Luodin reikien (hits) tunnistaminen
+- 🔎 Automaattinen zoomaus tauluun, enintään 3×
+- 💥 Uusien osumien tunnistaminen kuvien muutoksista
 - 🌈 Uusien osumien korostaminen punaisella 7 sekunnin ajaksi
 - 📊 Pisteytysjärjestelmä (1-10 rengasta)
 - 🎥 MJPEG-streaming HTTP:n kautta
@@ -58,12 +59,6 @@ HIT_HIGHLIGHT_DURATION=7
 # Tai BGR-tupla: 0,0,255 (punainen), 0,255,0 (vihreä), 255,0,0 (sininen)
 HIT_HIGHLIGHT_COLOR=red
 
-# Bullet hole -tunnistuksen alueen minimi (pikselit²)
-TARGET_MIN_HOLE_AREA=5
-
-# Bullet hole -tunnistuksen alueen maksimi (pikselit²)
-TARGET_MAX_HOLE_AREA=500
-
 # MJPEG-virran laatu (0-100, oletusarvo: 85)
 STREAM_QUALITY=85
 ```
@@ -74,7 +69,7 @@ Targeting-palvelin tarjoaa web-liittymän portissa 8100:
 
 - **Live Stream**: MJPEG-muodossa oleva video ammunta-taulusta
 - **Target Status**: Näyttää, onko taulu tunnistettu
-- **Statistics**: Tunnistettujen reikien ja osumien määrä
+- **Statistics**: Käynnistyksen jälkeen havaittujen osumien määrä
 - **Hit Highlighting**: Uudet osumit näkyvät korostetulla värillä
   - Ensimmäinen puolikas: täysväri (kiinteä väri)
   - Toinen puolikas: fade-out (väri haalenemaan pois)
@@ -96,29 +91,49 @@ Syöte: RTSP-stream kamerasta
 Tulos: Target center (x, y) ja radius
 ```
 
+Kuvan rajaus keskitetään tunnistettuun keskiöön. Zoomaus sovitetaan
+mustan keskiön koosta arvioituihin uloimpiin pisterenkaisiin ja rajataan
+enintään 3-kertaiseksi. Jos taulua ei tunnisteta, kuva näytetään ilman
+zoomausta. Tunnistus ja osumaseuranta käyttävät alkuperäisen kuvan
+koordinaatteja; zoomaus vaikuttaa näytettävään kuvaan.
+Tunnistin valitsee suurimman riittävän pyöreän tumman alueen, joten muut
+suuret tummat kohteet tai hyvin pieni taulu voivat estää tunnistuksen.
+
 ### 2. Bullet Hole Detection (Luodin reikä -tunnistus)
 
 ```
-Syöte: Yksittäinen kuva + detected target
+Syöte: Kameran kuvat + tunnistettu musta keskiö
   ↓
-1. Luo maski taulu-alueelle (target mask)
-2. Tunnista erittäin tummaa pisteitä (very dark spots)
-3. Kontuuri-tunnistus poiminnon sisällä
-4. Suodata koko ja ympyrämäisyys
-5. Laske etäisyys taulu-keskiöstä
-6. Määritä pisteytysjärjestelmä (10 = bullseye)
+1. Tallenna ensimmäinen tunnistettu taulukuva vertailupohjaksi
+2. Kohdista uudet kuvat keskiön sijainnin ja koon mukaan
+3. Etsi vertailupohjaan nähden muuttuneet kohdat
+4. Hyväksy noin 4,5 mm reiän kokoinen tai pienempi muutos,
+   kun se näkyy kolmessa peräkkäisessä kuvassa
+5. Päivitä havaitun kohdan vertailupohja ja arvioi pisterengas
   ↓
-Tulos: Lista bullet hole -objekteja (x, y, radius, score_ring)
+Tulos: Uudet osumat (muutoskohdan x, y ja arvioitu pisterengas)
 ```
+
+Ensimmäisessä kuvassa jo näkyvät reiät eivät ole uusia osumia. Myös vanhan
+reiän näkyvä laajeneminen voidaan tunnistaa. Jos osuma ei muuta kuvaa
+riittävästi, esimerkiksi mustan reiän sisällä, sitä ei voida havaita.
+Palvelun uudelleenkäynnistys ottaa uuden vertailupohjan; tee se myös taulun
+vaihdon jälkeen.
+
+Arvio perustuu 170 mm taulun, 4,5 mm luodin ja mukana tulevan referenssitaulun
+mittasuhteisiin. Kuvanmuutokset eivät aina ole osumia: esimerkiksi taulun
+liike, varjot tai valaistus voivat aiheuttaa virheellisiä havaintoja.
+Epätarkkuus ja kameran kuvakulma voivat peittää osumia. Digitaalinen zoom ei
+paranna alkuperäisen kuvan tarkkuutta. Tunnistusta ei ole kalibroitu
+kamerakuvalla.
 
 ### 3. Hit Tracking (Osuma-seuranta)
 
 ```
 Joka kuvassa:
-  1. Vertaa nykyisiä reikiä edellisten reikien kanssa
-  2. Tunnista uudet reiät (ei olleet aiemmin näkyvillä)
-  3. Merkitse uudet osumit highlights-listaan
-  4. Poista vanhentuneet korostukset (highlight-aika mennyt)
+  1. Lisää vahvistetut muutokset uusiin osumiin
+  2. Korosta osumat myös, jos ne ovat vanhan osuman kohdalla
+  3. Poista vanhentuneet korostukset (highlight-aika mennyt)
   
 Fade-out efekti:
   - Ensimmäinen puolikas: alpha = 1.0 (täysi väri)
@@ -131,8 +146,8 @@ Fade-out efekti:
 ```
 Joka kuvassa:
   1. Piirrä taulu-ympyrä (vihreä)
-  2. Piirrä kaikki reiät (oranssi)
-  3. Piirrä uudet osumit punaisella
+  2. Piirrä uudet osumat punaisella
+  3. Säilytä korostus määritetyn ajan
   4. Lisää pisteytysnumerot
   5. Piirrä tilastot overlay
   6. Koodaa JPEG:ksi MJPEG-virran varten
@@ -157,10 +172,14 @@ Nykyiset tilastot JSON-muodossa
 {
   "frames_processed": 1234,
   "targets_detected": 1234,
-  "holes_detected": 42,
+  "holes_detected": 5,
   "new_hits": 5
 }
 ```
+
+`new_hits` on käynnistyksen jälkeen havaittujen osumien määrä.
+Yhteensopivuuden vuoksi `holes_detected` sisältää saman määrän, ei taulun
+kaikkien vanhojen reikien määrää.
 
 ### GET `/api/health`
 Palvelimen tila
@@ -175,15 +194,10 @@ Palvelimen tila
 
 ## 🎯 Pisteytysjärjestelmä
 
-Bullet holes pistetään niiden etäisyyden perusteella taulu-keskiöstä:
-
-| Etäisyys | Pisteet | Kuvaus |
-|----------|---------|--------|
-| 0-20% | 10 | Bullseye (täysosuma) |
-| 20-40% | 8 | Ydin |
-| 40-60% | 6 | Keskirenkaat |
-| 60-80% | 4 | Ulkorenkat |
-| 80-100% | 2 | Reuna |
+Pisteet arvioidaan muuttuneen alueen keskipisteen etäisyydestä taulun keskiöön
+referenssitaulun renkaiden mittasuhteilla. Mustan alueen ulkoreuna on
+7-renkaan raja, ja ulomman pisterenkaan ulkopuolella arvoksi tulee 0.
+Kyseessä ei ole virallinen reunakosketuksen huomioiva pisteytys.
 
 ## 🔧 Vianmääritys
 
@@ -219,9 +233,9 @@ ffprobe rtsp://192.168.100.30/stream/0
 - Kuvan resoluutio liian matala
 
 **Ratkaisut:**
-1. Muuta `TARGET_MIN_HOLE_AREA` / `TARGET_MAX_HOLE_AREA`
-2. Tarkista kameran resoluutio
-3. Lähennä kameraa
+1. Tarkista, että reikä erottuu taustastaan ja kamera on tarkennettu
+2. Tarkista kameran resoluutio ja valaistus
+3. Siirrä kameraa lähemmäs taulua
 
 ### Osumien korostus ei ilmesty
 
@@ -282,7 +296,7 @@ python3 -m src.targeting_app
 - [ ] WebSocket-pohjainen real-time stats
 - [ ] Tallenna osumien historja CSV/JSON
 - [ ] Liikkeentunnistus (motion detection)
-- [ ] Automaattinen zoom ammunta-tauluun
+- [x] Automaattinen zoom ammunta-tauluun
 - [ ] Mobile-sovellus tuloksille
 - [ ] Vertailu edellisiin poikkeamiin
 
