@@ -113,7 +113,7 @@ Syöte: Kameran kuvat + tunnistettu musta keskiö
 1. Tallenna ensimmäinen tunnistettu taulukuva vertailupohjaksi
 2. Kohdista uudet kuvat keskiön sijainnin ja koon mukaan
 3. Etsi vertailupohjaan nähden muuttuneet kohdat
-4. Hyväksy vähintään puolet 4,5 mm osuman pinta-alasta kattava muutos,
+4. Hyväksy vähintään viidenneksen 4,5 mm osuman pinta-alasta kattava muutos,
    jos se pysyy pyöreän taulualueen sisällä ja näkyy kolmessa kuvassa
 5. Päivitä havaitun kohdan vertailupohja ja arvioi pisterengas
   ↓

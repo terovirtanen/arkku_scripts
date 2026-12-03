@@ -269,7 +269,7 @@ class HitChangeDetector:
         self.stability = np.where(changed, np.minimum(self.stability + 1, 3), 0).astype(np.uint8)
         stable = (self.stability >= 3).astype(np.uint8)
         count, _, stats, centroids = cv2.connectedComponentsWithStats(stable, connectivity=8)
-        min_area = max(3, np.pi * expected_radius ** 2 * 0.5)
+        min_area = max(3, np.pi * expected_radius ** 2 * 0.2)
         max_area = np.pi * (expected_radius * 1.6) ** 2
         max_size = math.ceil(expected_radius * 3.2)
         hits = []

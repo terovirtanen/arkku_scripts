@@ -151,9 +151,20 @@ class HitChangeTests(unittest.TestCase):
     def test_persistent_change_smaller_than_a_pellet_is_rejected(self):
         self.detector.update(self.frame, self.target)
         small_change = self.frame.copy()
-        cv2.circle(small_change, (300, 300), 3, (0, 0, 0), -1)
+        cv2.circle(small_change, (300, 300), 2, (0, 0, 0), -1)
         for _ in range(6):
             self.assertEqual(self.detector.update(small_change, self.target), [])
+
+    def test_persistent_small_hit_sized_change_is_detected(self):
+        self.detector.update(self.frame, self.target)
+        small_hit = self.frame.copy()
+        cv2.circle(small_hit, (300, 300), 4, (0, 0, 0), -1)
+        self.assertEqual(self.detector.update(small_hit, self.target), [])
+        self.assertEqual(self.detector.update(small_hit, self.target), [])
+        hits = self.detector.update(small_hit, self.target)
+        self.assertEqual(len(hits), 1)
+        self.assertAlmostEqual(hits[0].x, 300, delta=2)
+        self.assertAlmostEqual(hits[0].y, 300, delta=2)
 
     def test_expansion_at_same_center_and_lost_target(self):
         self.detector.update(self.frame, self.target)
