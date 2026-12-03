@@ -62,49 +62,53 @@ class TargetDetector:
         # Convert to grayscale
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         
-        # Threshold to get black area (target)
-        # Black pixels have low intensity values
-        _, binary = cv2.threshold(gray, 100, 255, cv2.THRESH_BINARY_INV)
-        
-        # Apply morphological operations to clean up
-        binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, self.kernel, iterations=2)
-        binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, self.kernel, iterations=1)
-        
-        # Find contours
-        contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        
-        if not contours:
-            logger.debug("No contours found")
-            return None
-        
-        # Find the largest contour (should be the target)
-        largest_contour = max(contours, key=cv2.contourArea)
-        area = cv2.contourArea(largest_contour)
-        
-        # Minimum area check (avoid noise)
+        # Try the original morphology first, then open first if no circular target is found.
         frame_area = frame.shape[0] * frame.shape[1]
-        if area < frame_area * 0.003:  # At least 0.3% of frame
-            logger.debug(f"Contour area too small: {area}")
+        min_area = frame_area * 0.003
+        best_candidate: Optional[TargetCenter] = None
+        best_area = 0.0
+
+        for open_first in (False, True):
+            _, binary = cv2.threshold(gray, 100, 255, cv2.THRESH_BINARY_INV)
+            if open_first:
+                binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, self.kernel, iterations=1)
+                binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, self.kernel, iterations=2)
+            else:
+                binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, self.kernel, iterations=2)
+                binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, self.kernel, iterations=1)
+
+            contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            for contour in contours:
+                area = cv2.contourArea(contour)
+                if area < min_area:
+                    continue
+
+                (x, y), radius = cv2.minEnclosingCircle(contour)
+                area_ratio = area / (np.pi * radius * radius) if radius > 0 else 0
+                if area_ratio < 0.6:
+                    continue
+
+                if area > best_area:
+                    best_area = area
+                    best_candidate = TargetCenter(
+                        x=float(x),
+                        y=float(y),
+                        radius=float(radius),
+                        confidence=float(area_ratio)
+                    )
+            if best_candidate is not None:
+                break
+
+        if best_candidate is None:
+            logger.debug("No sufficiently large circular target contour found")
             return None
         
-        # Fit circle to contour
-        (x, y), radius = cv2.minEnclosingCircle(largest_contour)
-        
-        # Check if it's circular enough
-        area_ratio = area / (np.pi * radius * radius) if radius > 0 else 0
-        if area_ratio < 0.6:  # Should be at least 60% circular
-            logger.debug(f"Shape not circular enough: {area_ratio}")
-            return None
-        
-        target = TargetCenter(
-            x=float(x),
-            y=float(y),
-            radius=float(radius),
-            confidence=float(area_ratio)
-        )
-        
+        target = best_candidate
         self.previous_target = target
-        logger.debug(f"Target detected: center=({x:.1f}, {y:.1f}), radius={radius:.1f}")
+        logger.debug(
+            f"Target detected: center=({target.x:.1f}, {target.y:.1f}), "
+            f"radius={target.radius:.1f}"
+        )
         
         return target
     

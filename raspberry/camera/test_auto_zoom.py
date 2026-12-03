@@ -39,6 +39,20 @@ class AutoZoomTests(unittest.TestCase):
         self.assertAlmostEqual(detected.x, 320, delta=3)
         self.assertAlmostEqual(detected.y, 240, delta=3)
 
+    def test_zoom_finds_target_connected_to_larger_dark_background(self):
+        cv2.rectangle(self.frame, (0, 0), (250, 479), (20, 20, 20), -1)
+        cv2.rectangle(self.frame, (250, 239), (385, 241), (20, 20, 20), -1)
+        cv2.circle(self.frame, (430, 240), 45, (0, 0, 0), -1)
+
+        target = TargetDetector().detect_target(self.frame)
+        self.assertIsNotNone(target)
+        self.assertAlmostEqual(target.x, 430, delta=3)
+        self.assertAlmostEqual(target.y, 240, delta=3)
+
+        zoomed = self.processor.apply_zoom(self.frame, target)
+        self.assertIsNot(zoomed, self.frame)
+        self.assertEqual(zoomed.shape, self.frame.shape)
+
     def test_zoom_fits_outer_rings_and_clamps_at_frame_edge(self):
         target = TargetCenter(x=80, y=240, radius=40, confidence=1)
         with patch('targeting.stream_processor.cv2.resize', wraps=cv2.resize) as resize:

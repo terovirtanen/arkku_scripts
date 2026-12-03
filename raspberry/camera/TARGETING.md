@@ -83,9 +83,9 @@ Syöte: RTSP-stream kamerasta
   ↓
 1. Muunna harmaaväriseksi (grayscale)
 2. Kynnystäminen (thresholding) → mustat pikselit
-3. Morfologiset operaatiot (morphology) → puhdistaminen
+3. Morfologiset operaatiot → tarvittaessa vaihtoehtoinen avaus ennen sulkemista
 4. Kontuuri-tunnistus (contour detection)
-5. Suurimman kontuurin valinta → ammunta-taulu
+5. Riittävän suurista ja pyöreistä kontuureista suurimman valinta
 6. Ympyrä-sovitus (circle fitting)
   ↓
 Tulos: Target center (x, y) ja radius
@@ -96,8 +96,11 @@ mustan keskiön koosta arvioituihin uloimpiin pisterenkaisiin ja rajataan
 enintään 3-kertaiseksi. Jos taulua ei tunnisteta, kuva näytetään ilman
 zoomausta. Tunnistus ja osumaseuranta käyttävät alkuperäisen kuvan
 koordinaatteja; zoomaus vaikuttaa näytettävään kuvaan.
-Tunnistin valitsee suurimman riittävän pyöreän tumman alueen, joten muut
-suuret tummat kohteet tai hyvin pieni taulu voivat estää tunnistuksen.
+Tunnistin valitsee suurimman riittävän pyöreän tumman alueen. Jos ensimmäinen
+morfologinen käsittely ei löydä sopivaa aluetta, tunnistin kokeilee avausta
+ennen sulkemista. Tämä auttaa erottamaan taulun myös silloin, kun sen tumma
+alue liittyy kuvassa ohuella yhteydellä suurempaan tummaan kohteeseen. Hyvin
+pieni taulu voi silti jäädä tunnistamatta.
 
 ### 2. Bullet Hole Detection (Luodin reikä -tunnistus)
 
