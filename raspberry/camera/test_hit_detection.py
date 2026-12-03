@@ -148,6 +148,13 @@ class HitChangeTests(unittest.TestCase):
         for _ in range(4):
             self.assertEqual(self.detector.update(bright, self.target), [])
 
+    def test_persistent_change_smaller_than_a_pellet_is_rejected(self):
+        self.detector.update(self.frame, self.target)
+        small_change = self.frame.copy()
+        cv2.circle(small_change, (300, 300), 3, (0, 0, 0), -1)
+        for _ in range(6):
+            self.assertEqual(self.detector.update(small_change, self.target), [])
+
     def test_expansion_at_same_center_and_lost_target(self):
         self.detector.update(self.frame, self.target)
         changed = self.frame.copy()
@@ -174,15 +181,12 @@ class HitChangeTests(unittest.TestCase):
         self.assertEqual(len(hits), 1)
         self.assertAlmostEqual(hits[0].x, 304, delta=2)
 
-    def test_change_in_paper_corner_is_detected(self):
+    def test_change_outside_circular_paper_is_rejected(self):
         self.detector.update(self.frame, self.target)
-        changed = self.frame.copy()
-        cv2.circle(changed, (160, 80), 8, (0, 0, 0), -1)
-        for _ in range(2):
-            self.assertEqual(self.detector.update(changed, self.target), [])
-        hits = self.detector.update(changed, self.target)
-        self.assertEqual(len(hits), 1)
-        self.assertEqual(hits[0].score_ring, 0)
+        outside = self.frame.copy()
+        cv2.circle(outside, (160, 80), 8, (0, 0, 0), -1)
+        for _ in range(5):
+            self.assertEqual(self.detector.update(outside, self.target), [])
 
 
 if __name__ == '__main__':

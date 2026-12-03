@@ -234,6 +234,13 @@ class HitChangeDetector:
         ref_target = self.reference_target
         x1, y1 = self.origin
         height, width = self.reference.shape
+        expected_radius = ref_target.radius * 2.85 * 4.5 / 170.0
+        paper_radius = ref_target.radius * 2.85
+        paper_mask = np.zeros(self.reference.shape, dtype=np.uint8)
+        paper_center = (round(ref_target.x - x1), round(ref_target.y - y1))
+        cv2.circle(paper_mask, paper_center,
+                   max(0, math.floor(paper_radius - expected_radius)), 255, -1)
+
         scale = ref_target.radius / target.radius
         transform = np.float32([[scale, 0, ref_target.x - scale * target.x - x1],
                                 [0, scale, ref_target.y - scale * target.y - y1]])
@@ -243,7 +250,8 @@ class HitChangeDetector:
                                (width, height), flags=cv2.INTER_NEAREST)
         valid = cv2.erode(valid, np.ones((3, 3), dtype=np.uint8),
                           borderType=cv2.BORDER_CONSTANT, borderValue=0)
-        sample_valid = valid[::4, ::4] > 0
+        valid_paper = (valid > 0) & (paper_mask > 0)
+        sample_valid = valid_paper[::4, ::4]
         if not np.any(sample_valid):
             logger.warning("Target is outside the visible frame")
             self.reset_pending()
@@ -252,17 +260,16 @@ class HitChangeDetector:
                    self.reference[::4, ::4].astype(np.int16))
         offset = int(np.median(samples[sample_valid]))
         adjusted = np.clip(aligned.astype(np.int16) - offset, 0, 255).astype(np.uint8)
-        changed = (cv2.absdiff(adjusted, self.reference) >= 35) & (valid > 0)
+        changed = (cv2.absdiff(adjusted, self.reference) >= 35) & valid_paper
 
-        if np.count_nonzero(changed) > np.count_nonzero(valid) * 0.1:
+        if np.count_nonzero(changed) > np.count_nonzero(valid_paper) * 0.1:
             self.reset_pending()
             logger.debug("Ignoring extensive target image change")
             return []
         self.stability = np.where(changed, np.minimum(self.stability + 1, 3), 0).astype(np.uint8)
         stable = (self.stability >= 3).astype(np.uint8)
         count, _, stats, centroids = cv2.connectedComponentsWithStats(stable, connectivity=8)
-        expected_radius = ref_target.radius * 2.85 * 4.5 / 170.0
-        min_area = max(3, np.pi * expected_radius ** 2 * 0.04)
+        min_area = max(3, np.pi * expected_radius ** 2 * 0.5)
         max_area = np.pi * (expected_radius * 1.6) ** 2
         max_size = math.ceil(expected_radius * 3.2)
         hits = []
