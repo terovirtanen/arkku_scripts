@@ -73,6 +73,9 @@ Targeting-palvelin tarjoaa web-liittymän portissa 8100:
 - **Hit Highlighting**: Uudet osumit näkyvät korostetulla värillä
   - Ensimmäinen puolikas: täysväri (kiinteä väri)
   - Toinen puolikas: fade-out (väri haalenemaan pois)
+- Jos kameraa ei ole saatavilla, palvelu pysyy idle-tilassa ja kokeilee
+  yhteyttä 30 sekunnin välein. Yhteyden katkettua uudelleenyhteyttä yritetään
+  minuutin ajan ennen idle-tilaan palaamista.
 
 ## 🔍 Kuinka se toimii
 
@@ -176,7 +179,9 @@ Nykyiset tilastot JSON-muodossa
   "frames_processed": 1234,
   "targets_detected": 1234,
   "holes_detected": 5,
-  "new_hits": 5
+  "new_hits": 5,
+  "state": "streaming",
+  "target_detected": true
 }
 ```
 
@@ -190,10 +195,15 @@ Palvelimen tila
 ```json
 {
   "running": true,
+  "camera_connected": true,
+  "state": "streaming",
   "rtsp_url": "rtsp://192.168.100.30/stream/0",
   "port": 8100
 }
 ```
+
+`running` kertoo kameran seurantasilmukan olevan käynnissä; `camera_connected`
+kertoo, että kamerasta käsitellään parhaillaan kuvia.
 
 ## 🎯 Pisteytysjärjestelmä
 

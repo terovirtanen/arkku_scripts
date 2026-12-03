@@ -12,7 +12,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
 
 from targeting import (BulletHole, TargetCenter, TargetDetector, TargetingStreamProcessor,
-                       draw_target_and_hits)
+                       draw_target_and_hits, mjpeg_generator)
 
 
 class AutoZoomTests(unittest.TestCase):
@@ -123,26 +123,106 @@ class AutoZoomTests(unittest.TestCase):
         first_capture = MagicMock()
         second_capture = MagicMock()
         first_capture.isOpened.return_value = True
-        first_capture.read.return_value = (False, None)
+        first_capture.read.side_effect = [(True, self.frame.copy()), (False, None)]
         second_capture.isOpened.return_value = True
+        second_capture.read.return_value = (True, self.frame.copy())
+        processed_frames = []
 
-        def read_frame():
-            processor.running = False
-            return True, self.frame.copy()
-
-        second_capture.read.side_effect = read_frame
+        def process_frame(frame):
+            processed_frames.append(frame)
+            if len(processed_frames) == 2:
+                processor.running = False
 
         with patch('targeting.stream_processor.cv2.VideoCapture',
                    side_effect=[first_capture, second_capture]) as capture, \
-                patch('targeting.stream_processor.time.sleep') as sleep, \
-                patch.object(processor.detector, 'detect_target', return_value=None):
+                patch.object(processor, '_wait', return_value=True) as wait, \
+                patch.object(processor, '_process_frame', side_effect=process_frame):
             processor._process_stream()
 
         self.assertEqual(capture.call_count, 2)
         first_capture.release.assert_called_once()
         second_capture.release.assert_called_once()
-        sleep.assert_called_once_with(1)
-        self.assertEqual(processor.get_stats()['frames_processed'], 1)
+        wait.assert_called_once_with(1)
+        self.assertEqual(len(processed_frames), 2)
+        self.assertEqual(processor.state, 'stopped')
+
+    def test_idle_camera_check_waits_30_seconds_then_starts_stream(self):
+        processor = self.processor
+        processor.running = True
+        offline_capture = MagicMock()
+        offline_capture.isOpened.return_value = False
+        online_capture = MagicMock()
+        online_capture.isOpened.return_value = True
+        online_capture.read.return_value = (True, self.frame.copy())
+        processed_states = []
+
+        def process_frame(frame):
+            processed_states.append(processor.state)
+            processor.running = False
+
+        with patch('targeting.stream_processor.cv2.VideoCapture',
+                   side_effect=[offline_capture, online_capture]) as capture, \
+                patch.object(processor, '_wait', return_value=True) as wait, \
+                patch.object(processor, '_process_frame', side_effect=process_frame):
+            processor._process_stream()
+
+        self.assertEqual(capture.call_count, 2)
+        offline_capture.release.assert_called_once()
+        online_capture.release.assert_called_once()
+        wait.assert_called_once_with(30)
+        self.assertEqual(processed_states, ['streaming'])
+
+    def test_disconnect_retry_timeout_returns_to_idle_for_30_seconds(self):
+        processor = self.processor
+        processor.running = True
+        active_capture = MagicMock()
+        active_capture.isOpened.return_value = True
+        active_capture.read.side_effect = [(True, self.frame.copy()), (False, None)]
+        idle_waits = []
+
+        def wait_for_idle(seconds):
+            idle_waits.append((seconds, processor.state))
+            processor.running = False
+            return False
+
+        with patch('targeting.stream_processor.cv2.VideoCapture',
+                   return_value=active_capture), \
+                patch.object(processor, '_connect_for', return_value=None) as reconnect, \
+                patch.object(processor, '_wait', side_effect=wait_for_idle), \
+                patch.object(processor, '_process_frame'):
+            processor._process_stream()
+
+        reconnect.assert_called_once_with(60)
+        self.assertEqual(idle_waits, [(30, 'idle')])
+        active_capture.release.assert_called_once()
+
+    def test_reconnect_attempts_stop_after_one_minute(self):
+        processor = self.processor
+        processor.running = True
+        clock = [0.0]
+
+        def advance_clock(seconds):
+            clock[0] += seconds
+            return True
+
+        with patch('targeting.stream_processor.time.monotonic',
+                   side_effect=lambda: clock[0]), \
+                patch.object(processor, '_wait', side_effect=advance_clock) as wait, \
+                patch.object(processor, '_open_capture', return_value=None) as open_capture:
+            connection = processor._connect_for(60)
+
+        self.assertIsNone(connection)
+        self.assertEqual(clock[0], 60)
+        self.assertEqual(wait.call_count, 60)
+        self.assertEqual(open_capture.call_count, 59)
+
+    def test_idle_mjpeg_stream_waits_for_a_frame(self):
+        with patch.object(self.processor, 'is_running', side_effect=[True, False]), \
+                patch.object(self.processor, 'get_frame', return_value=None), \
+                patch('targeting.stream_processor.time.sleep') as sleep:
+            self.assertEqual(list(mjpeg_generator(self.processor)), [])
+
+        sleep.assert_called_once_with(0.05)
 
 
 if __name__ == '__main__':

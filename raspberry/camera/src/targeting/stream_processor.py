@@ -17,6 +17,10 @@ from . import TargetDetector, TargetCenter, HitChangeDetector, HitTracker, draw_
 
 logger = logging.getLogger(__name__)
 
+IDLE_CHECK_INTERVAL_SECONDS = 30
+RECONNECT_WINDOW_SECONDS = 60
+RECONNECT_INTERVAL_SECONDS = 1
+
 
 class TargetingStreamProcessor:
     """Processes video stream to detect and annotate target"""
@@ -39,6 +43,9 @@ class TargetingStreamProcessor:
         
         self.cap: Optional[cv2.VideoCapture] = None
         self.running = False
+        self.state = 'stopped'
+        self.current_target_detected = False
+        self.stop_event = threading.Event()
         self.thread: Optional[threading.Thread] = None
         
         self.current_frame: Optional[np.ndarray] = None
@@ -60,6 +67,11 @@ class TargetingStreamProcessor:
         
         self.change_detector = HitChangeDetector()
         self.tracker = HitTracker(self.hit_highlight_duration)
+        self.stop_event.clear()
+        self.state = 'idle'
+        self.current_target_detected = False
+        with self.frame_lock:
+            self.current_frame = None
         self.running = True
         self.thread = threading.Thread(target=self._process_stream, daemon=True)
         self.thread.start()
@@ -69,6 +81,7 @@ class TargetingStreamProcessor:
     def stop(self):
         """Stop processing"""
         self.running = False
+        self.stop_event.set()
         if self.cap:
             self.cap.release()
         
@@ -78,66 +91,46 @@ class TargetingStreamProcessor:
         logger.info("Stopped targeting stream processor")
     
     def _process_stream(self):
-        """Main stream processing loop"""
+        """Monitor camera availability and process frames while connected."""
         try:
-            self.cap = self._open_capture()
-            if self.cap is None:
-                logger.error(f"Failed to open RTSP stream: {self.rtsp_url}")
-                self.running = False
-                return
-
+            reconnecting = False
             while self.running:
-                if self.cap is None:
-                    self.cap = self._open_capture()
-                    if self.cap is None:
-                        logger.warning("Failed to reconnect to RTSP stream")
-                        time.sleep(1)
+                if reconnecting:
+                    connection = self._connect_for(RECONNECT_WINDOW_SECONDS)
+                    reconnecting = False
+                    if connection is None:
+                        if not self.running:
+                            break
+                        self.state = 'idle'
+                        self._clear_frame()
+                        if not self._wait(IDLE_CHECK_INTERVAL_SECONDS):
+                            break
+                        continue
+                else:
+                    self.state = 'idle'
+                    connection = self._open_capture()
+                    if connection is None:
+                        self._clear_frame()
+                        if not self._wait(IDLE_CHECK_INTERVAL_SECONDS):
+                            break
                         continue
 
-                ret, frame = self.cap.read()
-                
-                if not ret or frame is None:
-                    logger.warning("Failed to read frame; reconnecting to RTSP stream")
+                if not self.running:
+                    connection[0].release()
+                    break
+
+                self.cap, frame = connection
+                self.state = 'streaming'
+                disconnected = self._process_connection(frame)
+                if not disconnected:
+                    break
+
+                if self.cap:
                     self.cap.release()
                     self.cap = None
-                    time.sleep(1)
-                    continue
-
-                # Detect target
-                target = self.detector.detect_target(frame)
-                holes = []
-                new_hits = []
-                
-                if target:
-                    self.stats['targets_detected'] += 1
-                    holes = self.change_detector.update(frame, target)
-                    self.stats['holes_detected'] += len(holes)
-                    new_hits = self.tracker.record_hits(holes)
-                    self.stats['new_hits'] += len(new_hits)
-                else:
-                    self.change_detector.reset_pending()
-                
-                # Get holes to highlight
-                highlighted = self.tracker.get_highlighted_holes()
-                
-                # Draw annotations
-                annotated = draw_target_and_hits(
-                    frame, target, holes,
-                    highlighted_holes=highlighted,
-                    draw_target=False,
-                    highlight_color=self.highlight_color
-                )
-                annotated = self.apply_zoom(annotated, target)
-                
-                # Add stats overlay
-                annotated = self._draw_stats(annotated, target, len(new_hits))
-                
-                # Update current frame
-                with self.frame_lock:
-                    self.current_frame = annotated
-                
-                self.stats['frames_processed'] += 1
-                
+                self._clear_frame()
+                self.state = 'reconnecting'
+                reconnecting = True
         except Exception as e:
             logger.error(f"Error in stream processing: {e}", exc_info=True)
         finally:
@@ -145,17 +138,96 @@ class TargetingStreamProcessor:
                 self.cap.release()
                 self.cap = None
             self.running = False
+            self.current_target_detected = False
+            self.state = 'stopped'
 
-    def _open_capture(self) -> Optional[cv2.VideoCapture]:
-        """Open an RTSP capture and configure it for low-latency streaming."""
+    def _open_capture(self) -> Optional[Tuple[cv2.VideoCapture, np.ndarray]]:
+        """Open the stream and verify it by reading its first frame."""
         capture = cv2.VideoCapture(self.rtsp_url)
         if not capture.isOpened():
             capture.release()
             return None
 
         capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        ret, frame = capture.read()
+        if not ret or frame is None:
+            capture.release()
+            return None
+
         logger.info("RTSP stream opened successfully")
-        return capture
+        return capture, frame
+
+    def _connect_for(self, duration: float) -> Optional[Tuple[cv2.VideoCapture, np.ndarray]]:
+        """Retry opening the camera until the reconnection window expires."""
+        deadline = time.monotonic() + duration
+        while self.running:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not self._wait(
+                    min(RECONNECT_INTERVAL_SECONDS, remaining)):
+                return None
+
+            if time.monotonic() >= deadline:
+                return None
+
+            connection = self._open_capture()
+            if connection is not None:
+                if time.monotonic() < deadline:
+                    return connection
+                connection[0].release()
+                return None
+        return None
+
+    def _wait(self, seconds: float) -> bool:
+        """Wait interruptibly, returning whether processing should continue."""
+        return self.running and not self.stop_event.wait(seconds)
+
+    def _process_connection(self, frame: np.ndarray) -> bool:
+        """Process frames until the camera disconnects; return True on disconnect."""
+        self._process_frame(frame)
+        while self.running:
+            if self.cap is None:
+                return False
+            ret, frame = self.cap.read()
+            if not ret or frame is None:
+                logger.warning("Failed to read frame; reconnecting to RTSP stream")
+                return True
+            self._process_frame(frame)
+        return False
+
+    def _process_frame(self, frame: np.ndarray) -> None:
+        target = self.detector.detect_target(frame)
+        holes = []
+        new_hits = []
+
+        self.current_target_detected = target is not None
+        if target:
+            self.stats['targets_detected'] += 1
+            holes = self.change_detector.update(frame, target)
+            self.stats['holes_detected'] += len(holes)
+            new_hits = self.tracker.record_hits(holes)
+            self.stats['new_hits'] += len(new_hits)
+        else:
+            self.change_detector.reset_pending()
+
+        highlighted = self.tracker.get_highlighted_holes()
+        annotated = draw_target_and_hits(
+            frame, target, holes,
+            highlighted_holes=highlighted,
+            draw_target=False,
+            highlight_color=self.highlight_color
+        )
+        annotated = self.apply_zoom(annotated, target)
+        annotated = self._draw_stats(annotated, target, len(new_hits))
+
+        with self.frame_lock:
+            self.current_frame = annotated
+
+        self.stats['frames_processed'] += 1
+
+    def _clear_frame(self) -> None:
+        with self.frame_lock:
+            self.current_frame = None
+        self.current_target_detected = False
 
     def apply_zoom(self, frame: np.ndarray, target: Optional[TargetCenter]) -> np.ndarray:
         """Zoom towards the target while keeping the scoring rings visible."""
@@ -210,12 +282,19 @@ class TargetingStreamProcessor:
             return self.current_frame.copy() if self.current_frame is not None else None
     
     def is_running(self) -> bool:
-        """Check if processor is running"""
+        """Check if the camera monitor thread is running."""
         return self.running
     
+    def is_streaming(self) -> bool:
+        """Check if camera frames are currently being processed."""
+        return self.state == 'streaming'
+
     def get_stats(self) -> dict:
         """Get processing statistics"""
-        return self.stats.copy()
+        stats = self.stats.copy()
+        stats['state'] = self.state
+        stats['target_detected'] = self.current_target_detected
+        return stats
 
 
 def encode_frame_for_mjpeg(frame: np.ndarray, quality: int = 80) -> bytes:
@@ -249,6 +328,7 @@ def mjpeg_generator(processor: TargetingStreamProcessor):
         frame = processor.get_frame()
         
         if frame is None:
+            time.sleep(0.05)
             continue
         
         # Resize if needed (optional, for bandwidth)

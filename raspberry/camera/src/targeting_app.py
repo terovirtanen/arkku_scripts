@@ -255,11 +255,18 @@ def index():
                     const stats = await response.json();
 
                     document.getElementById('frames').textContent = stats.frames_processed || 0;
-                    document.getElementById('target').textContent = stats.targets_detected > 0 ? '✓' : '✗';
+                    document.getElementById('target').textContent = stats.target_detected ? '✓' : '✗';
                     document.getElementById('hits').textContent = stats.new_hits || 0;
 
-                    document.getElementById('status').textContent = 'Live';
-                    document.getElementById('status').style.color = 'white';
+                    const statusLabels = {
+                        streaming: 'Live',
+                        reconnecting: 'Reconnecting',
+                        idle: 'Idle',
+                        stopped: 'Stopped'
+                    };
+                    const status = document.getElementById('status');
+                    status.textContent = statusLabels[stats.state] || 'Starting';
+                    status.style.color = stats.state === 'streaming' ? 'white' : '#ffcc80';
                 } catch (error) {
                     console.error('Error fetching stats:', error);
                     document.getElementById('status').textContent = 'Error';
@@ -305,6 +312,8 @@ def stats():
     if not processor:
         return jsonify({
             'status': 'not_initialized',
+            'state': 'stopped',
+            'target_detected': False,
             'frames_processed': 0,
             'targets_detected': 0,
             'holes_detected': 0,
@@ -320,6 +329,8 @@ def health():
     """Check if processor is running"""
     return jsonify({
         'running': processor is not None and processor.is_running(),
+        'camera_connected': processor is not None and processor.is_streaming(),
+        'state': processor.state if processor is not None else 'stopped',
         'rtsp_url': config.rtsp_url,
         'port': config.web_port
     })
