@@ -131,7 +131,6 @@ test_targeting.py                   # Targeting system tests
 ### 4. Visualization (Visualisointi)
 
 Annotoidulla kuvalla näkyy:
-- 🟢 Taulu-ympyrä (vihreä)
 - 🔴 Uudet osumit (konfiguroitava väri + pisteytys)
   - Ensimmäinen puolikas: täysväri (kiinteä)
   - Toinen puolikas: fade-out (väri haalenemaan)

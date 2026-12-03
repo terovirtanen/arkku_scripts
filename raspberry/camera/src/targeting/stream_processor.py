@@ -119,7 +119,7 @@ class TargetingStreamProcessor:
                 annotated = draw_target_and_hits(
                     frame, target, holes,
                     highlighted_holes=highlighted,
-                    draw_target=target is not None,
+                    draw_target=False,
                     highlight_color=self.highlight_color
                 )
                 annotated = self.apply_zoom(annotated, target)

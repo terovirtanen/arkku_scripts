@@ -11,7 +11,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
 
-from targeting import BulletHole, TargetCenter, TargetDetector, TargetingStreamProcessor
+from targeting import (BulletHole, TargetCenter, TargetDetector, TargetingStreamProcessor,
+                       draw_target_and_hits)
 
 
 class AutoZoomTests(unittest.TestCase):
@@ -98,10 +99,13 @@ class AutoZoomTests(unittest.TestCase):
         with patch('targeting.stream_processor.cv2.VideoCapture') as capture:
             capture.return_value.isOpened.return_value = True
             capture.return_value.read.side_effect = read_frame
-            with patch.object(processor.detector, 'detect_target', side_effect=[
-                TargetCenter(300, 240, 20, 1),
-                TargetCenter(380, 240, 20, 1),
-            ]), patch.object(processor.change_detector, 'update', side_effect=[[], [hole]]) as update:
+            with patch('targeting.stream_processor.draw_target_and_hits',
+                       wraps=draw_target_and_hits) as draw, \
+                    patch.object(processor.detector, 'detect_target', side_effect=[
+                        TargetCenter(300, 240, 20, 1),
+                        TargetCenter(380, 240, 20, 1),
+                    ]), patch.object(processor.change_detector, 'update',
+                                     side_effect=[[], [hole]]) as update:
                 processor._process_stream()
 
         self.assertEqual(processor.get_stats()['frames_processed'], 2)
@@ -109,6 +113,8 @@ class AutoZoomTests(unittest.TestCase):
         self.assertEqual(processor.get_frame().shape, self.frame.shape)
         self.assertEqual(update.call_count, 2)
         self.assertEqual(update.call_args.args[0].shape, self.frame.shape)
+        self.assertTrue(all(call.kwargs['draw_target'] is False
+                            for call in draw.call_args_list))
         capture.return_value.release.assert_called_once()
 
 

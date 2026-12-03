@@ -148,8 +148,8 @@ Fade-out efekti:
 
 ```
 Joka kuvassa:
-  1. Piirrä taulu-ympyrä (vihreä)
-  2. Piirrä uudet osumat punaisella
+  1. Piirrä tunnistetut osumat
+  2. Korosta uudet osumat punaisella
   3. Säilytä korostus määritetyn ajan
   4. Lisää pisteytysnumerot
   5. Piirrä tilastot overlay
