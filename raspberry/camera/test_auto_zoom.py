@@ -4,7 +4,7 @@
 import os
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import cv2
 import numpy as np
@@ -116,6 +116,33 @@ class AutoZoomTests(unittest.TestCase):
         self.assertTrue(all(call.kwargs['draw_target'] is False
                             for call in draw.call_args_list))
         capture.return_value.release.assert_called_once()
+
+    def test_stream_reconnects_after_failed_frame_read(self):
+        processor = self.processor
+        processor.running = True
+        first_capture = MagicMock()
+        second_capture = MagicMock()
+        first_capture.isOpened.return_value = True
+        first_capture.read.return_value = (False, None)
+        second_capture.isOpened.return_value = True
+
+        def read_frame():
+            processor.running = False
+            return True, self.frame.copy()
+
+        second_capture.read.side_effect = read_frame
+
+        with patch('targeting.stream_processor.cv2.VideoCapture',
+                   side_effect=[first_capture, second_capture]) as capture, \
+                patch('targeting.stream_processor.time.sleep') as sleep, \
+                patch.object(processor.detector, 'detect_target', return_value=None):
+            processor._process_stream()
+
+        self.assertEqual(capture.call_count, 2)
+        first_capture.release.assert_called_once()
+        second_capture.release.assert_called_once()
+        sleep.assert_called_once_with(1)
+        self.assertEqual(processor.get_stats()['frames_processed'], 1)
 
 
 if __name__ == '__main__':

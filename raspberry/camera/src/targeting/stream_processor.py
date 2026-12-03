@@ -9,6 +9,7 @@ import cv2
 import threading
 import logging
 import math
+import time
 from typing import Optional, Tuple
 import numpy as np
 from os import getenv
@@ -79,23 +80,27 @@ class TargetingStreamProcessor:
     def _process_stream(self):
         """Main stream processing loop"""
         try:
-            self.cap = cv2.VideoCapture(self.rtsp_url)
-            
-            if not self.cap.isOpened():
+            self.cap = self._open_capture()
+            if self.cap is None:
                 logger.error(f"Failed to open RTSP stream: {self.rtsp_url}")
                 self.running = False
                 return
-            
-            # Set camera properties for better streaming
-            self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)  # Reduce buffer
-            
-            logger.info("RTSP stream opened successfully")
-            
+
             while self.running:
+                if self.cap is None:
+                    self.cap = self._open_capture()
+                    if self.cap is None:
+                        logger.warning("Failed to reconnect to RTSP stream")
+                        time.sleep(1)
+                        continue
+
                 ret, frame = self.cap.read()
                 
                 if not ret or frame is None:
-                    logger.warning("Failed to read frame from stream")
+                    logger.warning("Failed to read frame; reconnecting to RTSP stream")
+                    self.cap.release()
+                    self.cap = None
+                    time.sleep(1)
                     continue
 
                 # Detect target
@@ -138,7 +143,19 @@ class TargetingStreamProcessor:
         finally:
             if self.cap:
                 self.cap.release()
+                self.cap = None
             self.running = False
+
+    def _open_capture(self) -> Optional[cv2.VideoCapture]:
+        """Open an RTSP capture and configure it for low-latency streaming."""
+        capture = cv2.VideoCapture(self.rtsp_url)
+        if not capture.isOpened():
+            capture.release()
+            return None
+
+        capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        logger.info("RTSP stream opened successfully")
+        return capture
 
     def apply_zoom(self, frame: np.ndarray, target: Optional[TargetCenter]) -> np.ndarray:
         """Zoom towards the target while keeping the scoring rings visible."""

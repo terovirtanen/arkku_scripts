@@ -229,6 +229,12 @@ ffprobe rtsp://192.168.100.30/stream/0
 3. Säädä kamera-asento
 4. Tarkista kynnysarvot logeista
 
+### Live-kuva pysähtyy
+
+Jos RTSP-kehyksen luku epäonnistuu, targeting-prosessori vapauttaa yhteyden ja
+yrittää avata streamin uudelleen. Uudelleenyritysten välissä on sekunnin tauko,
+jotta virhetilanne ei kuluta jatkuvasti prosessorin aikaa.
+
 ### Luodin reiät ei tunnistu
 
 **Mahdolliset syyt:**
