@@ -2,7 +2,7 @@
 
 ## 📋 Yhteenveto
 
-Lisätty uusi **Targeting System**, joka prosessoi kamerasta tulevaa RTSP-streamia tunnistamaan ilmapistooli-ammunta-taulun ja havaitsemaan luodin reiät.
+**Targeting System** prosessoi kameran RTSP-streamia, tunnistaa ammunta-taulun ja zoomaa näkymän siihen automaattisesti. Osumien tunnistaminen ja pisteytys eivät kuulu aktiiviseen stream-käsittelyyn.
 
 Järjestelmä toimii **erillisessä prosessissa portissa 8100**, joten pääkamera (portti 8000) toimii normaalisti samanaikaisesti.
 
@@ -17,14 +17,12 @@ RTSP Stream (Camerasta)
   │
   └─→ Targeting App (Port 8100)   [NEW]
       ├─ TargetDetector
-      │  ├─ Black center detection (target mask)
-      │  └─ Bullet hole detection
-      ├─ HitTracker
-      │  ├─ Track holes over frames
-      │  └─ Identify new hits
+      │  └─ Black center detection
+      ├─ Automatic zoom
+      │  └─ Center and crop around detected target
       └─ MJPEG Stream
-         ├─ Annotated video
-         └─ Web UI + Stats
+         ├─ Zoomed video without annotations
+         └─ Web UI + camera/target status
 ```
 
 ## 📁 Uudet tiedostot
@@ -34,12 +32,9 @@ RTSP Stream (Camerasta)
 ```
 src/targeting/
 ├── __init__.py                      # Module exports
-├── target_detector.py               # Target & hole detection
+├── target_detector.py               # Target detection
 │   ├─ TargetDetector (main class)
-│   ├─ HitTracker (tracking class)
-│   ├─ TargetCenter (dataclass)
-│   ├─ BulletHole (dataclass)
-│   └─ draw_target_and_hits (function)
+│   └─ TargetCenter (dataclass)
 └── stream_processor.py              # Stream processing
     ├─ TargetingStreamProcessor
     ├─ encode_frame_for_mjpeg
@@ -58,7 +53,6 @@ src/
 ```
 .targeting.env.example              # Targeting config template
   - TARGETING_PORT (default: 8100)
-  - HIT_HIGHLIGHT_DURATION (default: 7s)
   - SHELLY_RTSP_URL
   - STREAM_QUALITY
 ```
@@ -69,17 +63,14 @@ src/
 TARGETING.md                        # Yksityiskohtainen opas
   - Setup-ohjeet
   - API-dokumentaatio
-  - Pisteytysjärjestelmä
+  - Automaattinen zoomaus
   - Vianmääritys
 ```
 
 ### Testit
 
 ```
-test_targeting.py                   # Targeting system tests
-  - Target detection test
-  - Hit tracking test
-  - Drawing test
+test_auto_zoom.py                   # Automatic zoom and stream lifecycle tests
 ```
 
 ## 🎯 Ominaisuudet
@@ -99,42 +90,13 @@ test_targeting.py                   # Targeting system tests
 - Taulu-säde (radius)
 - Luottavaisuus (0-1)
 
-### 2. Bullet Hole Detection (Luodin reikä -tunnistus)
+### 2. Automatic Zoom (Automaattinen zoomaus)
 
-**Algoritmi:**
-1. Tallenna ensimmäinen taulukuva vertailupohjaksi
-2. Kohdista kuvat tunnistetun keskiön perusteella ja vertaa niitä pohjaan
-3. Vahvista noin 4,5 mm kokoinen tai pienempi muutos kolmesta peräkkäisestä kuvasta
-4. Päivitä muuttuneen kohdan vertailupohja ja arvioi pisteytys
+Kun taulu tunnistetaan, rajaus keskitetään taulun keskiöön ja zoomataan
+enintään 3-kertaiseksi. Tavoitteena on pitää uloimmat pisterenkaat näkyvissä.
+Jos taulua ei löydy, alkuperäinen kuva näytetään ilman zoomausta.
 
-**Tulos:**
-- Uusien muutosten sijainnit (x, y)
-- Arvioitu reiän säde (radius)
-- Arvioitu pisterengas (0-10)
-
-### 3. Hit Tracking (Osuma-seuranta)
-
-**Algoritmi:**
-1. Merkitse vahvistetut muutokset uusiksi osumiksi
-2. Korosta myös vanhan reiän laajeneminen
-3. Poista vanhentuneet korostukset
-
-**Fade-out efekti:**
-- Ensimmäinen puolikas (0-3,5s): alpha = 1.0 (täysi väri)
-- Toinen puolikas (3,5-7s): alpha lineaarisesti 1.0 → 0.0
-- Blendataan OpenCV:n `cv2.addWeighted()` funktioilla
-
-**Tulos:**
-- Uudet osumit merkitty konfiguroitavalla värillä
-- Automaattinen fade-out -efekti
-
-### 4. Visualization (Visualisointi)
-
-Annotoidulla kuvalla näkyy:
-- 🔴 Uudet osumit (konfiguroitava väri + pisteytys)
-  - Ensimmäinen puolikas: täysväri (kiinteä)
-  - Toinen puolikas: fade-out (väri haalenemaan)
-- 📊 Tilastot overlay
+MJPEG-streamissa ei piirretä osuma-, pisteytys- tai tilastomerkintöjä.
 
 ## 🚀 Käynnistys
 
@@ -175,31 +137,14 @@ WEB_PORT=8000
 ```bash
 # Targeting-asetukset
 TARGETING_PORT=8100
-HIT_HIGHLIGHT_DURATION=7
-
-# Osumien korostuksen väri (oletusarvo: red)
-# Nimetyt värit: red, green, blue, yellow, cyan, magenta, white, black
-# Tai BGR-tupla: 0,0,255 (punainen), 0,255,0 (vihreä), 255,0,0 (sininen)
-HIT_HIGHLIGHT_COLOR=red
-
 STREAM_QUALITY=85
 ```
-
-## 📊 Pisteytysjärjestelmä
-
-| Etäisyys taulu-keskiöstä | Pisteet | Kuvaus |
-|--------------------------|---------|--------|
-| 0-20% | 10 | Bullseye |
-| 20-40% | 8 | Ydin |
-| 40-60% | 6 | Keskirenkaat |
-| 60-80% | 4 | Ulkorenkat |
-| 80-100% | 2 | Reuna |
 
 ## 🧪 Testaus
 
 ```bash
-# Yksikkötestit
-python3 test_targeting.py
+# Automaattisen zoomauksen ja streamin testit
+python3 -m unittest test_auto_zoom
 
 # Testaa connectivity
 python3 test_connectivity.py
@@ -243,9 +188,8 @@ Kaikki tiedostot validoitu:
 ## 🔮 Tulevat ominaisuudet
 
 - [ ] WebSocket real-time stats
-- [ ] Hit history export (CSV/JSON)
 - [ ] Motion detection
-- [ ] Auto-zoom to target
+- [x] Auto-zoom to target
 - [ ] Mobile app
 - [ ] Comparison with previous shots
 

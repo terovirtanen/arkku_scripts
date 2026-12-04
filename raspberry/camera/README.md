@@ -1,13 +1,12 @@
 # Shelly Camera Stream Viewer - README
 
-Raspberry Pi -pohjainen ohjelma Shelly Cameran RTSP-virran katsomiseen kotiverkossa zoomaus-tuella ja pistooliammunta-taulun tunnistuksella.
+Raspberry Pi -pohjainen ohjelma Shelly Cameran RTSP-virran katsomiseen kotiverkossa. Erillinen targeting-palvelin tunnistaa ammunta-taulun ja zoomaa siihen automaattisesti.
 
 ## Ominaisuudet
 
 - 🎥 **RTSP-virran katsominen**: Suora yhteys Shelly Cameraan paikallisessa verkossa
 - 🔍 **Zoom-ohjaimet**: Manuaalinen zoom liukusäätimellä tai napeilla
-- 🎯 **Target Detection**: Automaattinen ilmapistooli-taulun tunnistus (8100-portti)
-- 💥 **Hit Detection**: Luodin reikien tunnistaminen ja korostaminen
+- 🎯 **Automaattinen zoomaus**: Tunnistaa ammunta-taulun ja zoomaa näkymän siihen (8100-portti)
 - 🌐 **Web-pohjainen**: Avaa selaimessa - ei asennustarpeita asiakkaalle
 - ⚙️ **Helposti konfiguroitava**: IP-osoitteet ja portit muutettavissa web-käyttöliittymässä
 - 📱 **Responsiiviinen**: Toimii tietokoneet, tabletit ja puhelimet
@@ -59,7 +58,6 @@ nano .targeting.env
 
 Oletusasetukset riittävät, mutta voit muuttaa:
 - `TARGETING_PORT=8100` (portti)
-- `HIT_HIGHLIGHT_DURATION=7` (osumien korostusaika)
 
 ### 3. Manuaalinen asennus
 
@@ -93,7 +91,7 @@ python3 -m src.app_main
 
 Avaa sitten selaimessa: **http://localhost:8000**
 
-### 🎯 Targeting-palvelin - Ammunta-taulu-tunnistus (portti 8100)
+### 🎯 Targeting-palvelin - Automaattinen tauluun zoomaus (portti 8100)
 
 Toisessa terminalissa:
 
@@ -106,11 +104,9 @@ python3 -m src.targeting_app
 Avaa sitten selaimessa: **http://localhost:8100**
 
 **Targeting-järjestelmän ominaisuudet:**
-- Automaattinen ammunta-taulun tunnistus
-- Luodin reikien tunnistaminen
-- Uusien osumien korostaminen punaisella (7 sekuntia)
-- Pisteytysjärjestelmä (1-10)
-- Tilastot ja seuranta
+- Ammunta-taulun tunnistus
+- Automaattinen zoomaus taulun keskelle
+- Kameran yhteyden valvonta ja automaattinen uudelleenyhdistäminen
 
 Lisätietoja: [TARGETING.md](TARGETING.md)
 
@@ -129,14 +125,13 @@ export DEBUG=false                     # Debug-tila
 
 # Targeting-palvelin (portti 8100)
 export TARGETING_PORT=8100             # Targeting-portti
-export HIT_HIGHLIGHT_DURATION=7        # Osumien korostusaika (s)
 export SHELLY_RTSP_URL=rtsp://...      # Sama kuin SHELLY_IP:n RTSP-URL
 ```
 
 Esimerkki:
 ```bash
 SHELLY_IP=192.168.100.30 WEB_PORT=8000 python3 -m src.app_main
-TARGETING_PORT=8100 HIT_HIGHLIGHT_DURATION=7 python3 -m src.targeting_app
+TARGETING_PORT=8100 python3 -m src.targeting_app
 ```
 
 ### Tallennettu konfiguraatio

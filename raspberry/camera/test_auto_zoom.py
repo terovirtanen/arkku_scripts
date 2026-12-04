@@ -11,8 +11,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
 
-from targeting import (BulletHole, TargetCenter, TargetDetector, TargetingStreamProcessor,
-                       draw_target_and_hits, mjpeg_generator)
+from targeting import TargetCenter, TargetDetector, TargetingStreamProcessor, mjpeg_generator
 
 
 class AutoZoomTests(unittest.TestCase):
@@ -69,6 +68,21 @@ class AutoZoomTests(unittest.TestCase):
         target = TargetCenter(x=320, y=240, radius=100, confidence=1)
         self.assertIs(self.processor.apply_zoom(self.frame, target), self.frame)
 
+    def test_stream_frame_processing_only_detects_and_zooms_target(self):
+        target = TargetCenter(x=400, y=240, radius=20, confidence=1)
+        zoomed = self.frame.copy()
+        with patch.object(self.processor.detector, 'detect_target', return_value=target) as detect, \
+                patch.object(self.processor, 'apply_zoom', return_value=zoomed) as zoom:
+            self.processor._process_frame(self.frame)
+
+        detect.assert_called_once_with(self.frame)
+        zoom.assert_called_once_with(self.frame, target)
+        np.testing.assert_array_equal(self.processor.get_frame(), zoomed)
+        self.assertTrue(self.processor.get_stats()['target_detected'])
+        self.assertEqual(self.processor.get_stats()['frames_processed'], 1)
+        self.assertNotIn('new_hits', self.processor.get_stats())
+        self.assertNotIn('holes_detected', self.processor.get_stats())
+
     def test_reference_target_is_detected_and_centered(self):
         image_path = os.path.join(os.path.dirname(__file__), 'refs', 'ilmapistoolitaulu.png')
         image = cv2.imread(image_path)
@@ -83,39 +97,6 @@ class AutoZoomTests(unittest.TestCase):
         self.assertAlmostEqual(detected.x, 320, delta=5)
         self.assertAlmostEqual(detected.y, 240, delta=5)
         self.assertGreater(detected.radius, target.radius * 2)
-
-    def test_stream_tracks_hits_in_original_coordinates(self):
-        processor = self.processor
-        processor.running = True
-        frames = [self.frame.copy(), self.frame.copy()]
-
-        def read_frame():
-            frame = frames.pop(0)
-            if not frames:
-                processor.running = False
-            return True, frame
-
-        hole = BulletHole(x=300, y=240, radius=5, detected_time=0, score_ring=10)
-        with patch('targeting.stream_processor.cv2.VideoCapture') as capture:
-            capture.return_value.isOpened.return_value = True
-            capture.return_value.read.side_effect = read_frame
-            with patch('targeting.stream_processor.draw_target_and_hits',
-                       wraps=draw_target_and_hits) as draw, \
-                    patch.object(processor.detector, 'detect_target', side_effect=[
-                        TargetCenter(300, 240, 20, 1),
-                        TargetCenter(380, 240, 20, 1),
-                    ]), patch.object(processor.change_detector, 'update',
-                                     side_effect=[[], [hole]]) as update:
-                processor._process_stream()
-
-        self.assertEqual(processor.get_stats()['frames_processed'], 2)
-        self.assertEqual(processor.get_stats()['new_hits'], 1)
-        self.assertEqual(processor.get_frame().shape, self.frame.shape)
-        self.assertEqual(update.call_count, 2)
-        self.assertEqual(update.call_args.args[0].shape, self.frame.shape)
-        self.assertTrue(all(call.kwargs['draw_target'] is False
-                            for call in draw.call_args_list))
-        capture.return_value.release.assert_called_once()
 
     def test_stream_reconnects_after_failed_frame_read(self):
         processor = self.processor

@@ -27,40 +27,7 @@ class TargetingConfig:
         self.rtsp_url = os.environ.get('SHELLY_RTSP_URL', 'rtsp://192.168.100.30/stream/0')
         self.web_port = int(os.environ.get('TARGETING_PORT', 8100))
         self.host = os.environ.get('HOST', '0.0.0.0')
-        self.hit_highlight_duration = float(os.environ.get('HIT_HIGHLIGHT_DURATION', 7.0))
-        self.highlight_color = self._parse_color(os.environ.get('HIT_HIGHLIGHT_COLOR', 'red'))
         self.debug = os.environ.get('DEBUG', 'False').lower() == 'true'
-    
-    def _parse_color(self, color_str: str) -> tuple:
-        """Parse color string to BGR tuple"""
-        color_map = {
-            'red': (0, 0, 255),
-            'green': (0, 255, 0),
-            'blue': (255, 0, 0),
-            'yellow': (0, 255, 255),
-            'cyan': (255, 255, 0),
-            'magenta': (255, 0, 255),
-            'white': (255, 255, 255),
-            'black': (0, 0, 0),
-        }
-        
-        color_lower = color_str.lower().strip()
-        
-        # Check named color
-        if color_lower in color_map:
-            return color_map[color_lower]
-        
-        # Try to parse as BGR or RGB tuple
-        try:
-            if ',' in color_lower:
-                parts = color_lower.split(',')
-                return tuple(int(p.strip()) for p in parts)
-        except (ValueError, TypeError):
-            pass
-        
-        # Default to red if parsing fails
-        logger.warning(f"Invalid color: {color_str}, using red")
-        return (0, 0, 255)
 
 config = TargetingConfig()
 
@@ -77,7 +44,7 @@ def index():
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Target Scoring System</title>
+        <title>Automatic Target Zoom</title>
         <style>
             * {
                 margin: 0;
@@ -219,7 +186,7 @@ def index():
         <div class="container">
             <div class="content">
                 <div class="stream-container">
-                    <img id="streamImage" alt="Target Stream">
+                    <img id="streamImage" alt="Automatically zoomed target stream">
                     <div class="stream-status" id="status">Connecting...</div>
                 </div>
 
@@ -227,10 +194,6 @@ def index():
                     <div class="stat-card">
                         <div class="stat-label">Target</div>
                         <div class="stat-value" id="target">—</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-label">Hits Since Start</div>
-                        <div class="stat-value" id="hits" style="color: #d32f2f;">0</div>
                     </div>
                     <div class="stat-card"> 
                         <div class="stat-label">Frames</div>
@@ -256,7 +219,6 @@ def index():
 
                     document.getElementById('frames').textContent = stats.frames_processed || 0;
                     document.getElementById('target').textContent = stats.target_detected ? '✓' : '✗';
-                    document.getElementById('hits').textContent = stats.new_hits || 0;
 
                     const statusLabels = {
                         streaming: 'Live',
@@ -315,9 +277,7 @@ def stats():
             'state': 'stopped',
             'target_detected': False,
             'frames_processed': 0,
-            'targets_detected': 0,
-            'holes_detected': 0,
-            'new_hits': 0
+            'targets_detected': 0
         })
     
     stats_data = processor.get_stats()
@@ -353,9 +313,7 @@ def initialize_processor():
     
     try:
         processor = TargetingStreamProcessor(
-            config.rtsp_url,
-            hit_highlight_duration=config.hit_highlight_duration,
-            highlight_color=config.highlight_color
+            config.rtsp_url
         )
         
         if processor.start():
