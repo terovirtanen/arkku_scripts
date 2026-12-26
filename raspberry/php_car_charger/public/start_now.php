@@ -44,6 +44,51 @@ $end = (clone $start)->modify("+{$hours} hours");
 
 try {
     $id = $db->insertChargingPeriod($start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s'), $periodType);
+
+    $managerDir = $_ENV['CAR_CHARGER_MANAGER_DIR'] ?? '';
+
+    $managerResult = [
+        'triggered' => false,
+        'exit_code' => null
+    ];
+
+    if ($managerDir === '') {
+        $managerResult['error'] = 'CAR_CHARGER_MANAGER_DIR is not configured';
+    } elseif (!function_exists('proc_open')) {
+        $managerResult['error'] = 'Process execution is unavailable';
+    } else {
+        $descriptors = [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w']
+        ];
+        $command = 'cd ' . escapeshellarg($managerDir)
+            . ' && venv/bin/python3 car_charger_manager.py >> logs/cron_car_charger.log 2>&1';
+        $process = proc_open(
+            $command,
+            $descriptors,
+            $pipes
+        );
+
+        if (is_resource($process)) {
+            fclose($pipes[0]);
+            stream_get_contents($pipes[1]);
+            $errorOutput = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $exitCode = proc_close($process);
+
+            $managerResult['triggered'] = true;
+            $managerResult['exit_code'] = $exitCode;
+            if ($exitCode !== 0) {
+                error_log('Car charger manager failed: ' . trim($errorOutput));
+                $managerResult['error'] = 'Car charger manager failed; check server and charger logs';
+            }
+        } else {
+            $managerResult['error'] = 'Failed to start car charger manager';
+        }
+    }
+
     echo json_encode([
         'success' => true,
         'message' => 'Charging period added',
@@ -53,7 +98,8 @@ try {
             'end_time' => $end->format('Y-m-d H:i:s'),
             'hours' => $hours,
             'period_type' => $periodType
-        ]
+        ],
+        'manager' => $managerResult
     ]);
 } catch (Exception $e) {
     http_response_code(500);
