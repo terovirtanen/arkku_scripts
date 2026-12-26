@@ -63,7 +63,7 @@ try {
             2 => ['pipe', 'w']
         ];
         $command = 'cd ' . escapeshellarg($managerDir)
-            . ' && venv/bin/python3 car_charger_manager.py >> logs/cron_car_charger.log 2>&1';
+            . ' && venv/bin/python3 car_charger_manager.py 2>&1';
         $process = proc_open(
             $command,
             $descriptors,
@@ -72,17 +72,20 @@ try {
 
         if (is_resource($process)) {
             fclose($pipes[0]);
-            stream_get_contents($pipes[1]);
+            $output = stream_get_contents($pipes[1]);
             $errorOutput = stream_get_contents($pipes[2]);
             fclose($pipes[1]);
             fclose($pipes[2]);
             $exitCode = proc_close($process);
 
+            if ($output !== '') {
+                error_log("Car charger manager output:\n" . rtrim($output));
+            }
             $managerResult['triggered'] = true;
             $managerResult['exit_code'] = $exitCode;
             if ($exitCode !== 0) {
-                error_log('Car charger manager failed: ' . trim($errorOutput));
-                $managerResult['error'] = 'Car charger manager failed; check server and charger logs';
+                error_log('Car charger manager failed (exit code ' . $exitCode . '): ' . trim($errorOutput));
+                $managerResult['error'] = 'Car charger manager failed; check PHP error log';
             }
         } else {
             $managerResult['error'] = 'Failed to start car charger manager';
